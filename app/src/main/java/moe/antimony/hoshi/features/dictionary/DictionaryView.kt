@@ -860,21 +860,14 @@ private fun DictionarySettingsView(
                         headlineContent = { Text(stringResource(R.string.dictionary_nested_lookup_view)) },
                         supportingContent = {
                             Column {
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    NestedLookupStyle.entries.forEachIndexed { index, style ->
-                                        SegmentedButton(
-                                            selected = settings.nestedLookupStyle == style,
-                                            onClick = { onSettingsChange { current -> current.copy(nestedLookupStyle = style) } },
-                                            shape = SegmentedButtonDefaults.itemShape(
-                                                index = index,
-                                                count = NestedLookupStyle.entries.size,
-                                            ),
-                                            icon = {},
-                                        ) {
-                                            Text(stringResource(style.labelRes))
-                                        }
-                                    }
-                                }
+                                HoshiChoiceButtonGroup(
+                                    labels = NestedLookupStyle.entries.map { stringResource(it.labelRes) },
+                                    selectedIndex = settings.nestedLookupStyle.ordinal,
+                                    onSelected = { index ->
+                                        onSettingsChange { it.copy(nestedLookupStyle = NestedLookupStyle.entries[index]) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                                 Text(stringResource(settings.nestedLookupStyle.descriptionRes))
                             }
                         },
