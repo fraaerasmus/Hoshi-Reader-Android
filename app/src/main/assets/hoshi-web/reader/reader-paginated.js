@@ -90,17 +90,6 @@ window.hoshiReader = {
     var rect = target.getClientRects()[0];
     return rect || target.getBoundingClientRect();
   },
-  preloadBodyFont: function() {
-    if (!document.fonts?.load) return null;
-    var style = window.getComputedStyle(document.body);
-    var family = style.getPropertyValue('--hoshi-preload-face').trim();
-    if (!family) return null;
-    // Start the selected face while document-start preparation still hides the
-    // root. Load only the reader-owned family: the body's entire fallback list
-    // can request publisher faces that no character in this chapter needs.
-    return document.fonts.load(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${family}`)
-      .catch(() => {}); // An unavailable face still uses its CSS fallback.
-  },
   buildNodeOffsets: function() {
     var offsets = new WeakMap();
     var rawOffsets = new WeakMap();
@@ -343,6 +332,40 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
       filler.remove();
       this.paginationMetrics = null;
     }
+  },
+  fitStandaloneImageParagraphs: function() {
+    if (window.hoshiParagraph?.enabled || !this.isVertical()) return;
+    var illustrations = [];
+    for (var image of document.querySelectorAll('p img.block-img')) {
+      var paragraph = image.closest('p');
+      if (paragraph.textContent.trim()) continue;
+      var isStandalone = Array.from(paragraph.querySelectorAll('*')).every(element =>
+        element.contains(image) ||
+        (element.localName === 'a' && !element.childElementCount && !element.hasAttribute('href'))
+      );
+      if (isStandalone) illustrations.push({ image: image, paragraph: paragraph });
+    }
+    if (!illustrations.length) return;
+
+    // Give image-only paragraphs a default without overriding publisher or user margins.
+    var defaults = document.createElement('style');
+    defaults.textContent = '@layer hoshi-reader-defaults { .hoshi-standalone-image-paragraph { margin-block: 0; } }';
+    document.head.prepend(defaults);
+    illustrations.forEach(({ paragraph }) => paragraph.classList.add('hoshi-standalone-image-paragraph'));
+
+    var horizontalInsets = function(style) {
+      return [style.marginLeft, style.marginRight, style.paddingLeft, style.paddingRight,
+        style.borderLeftWidth, style.borderRightWidth].reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
+    };
+    var pageContentWidth = this.pageWidth - horizontalInsets(window.getComputedStyle(document.body));
+    var pageImageLimit = parseFloat(this.readerCssVariable('--hoshi-image-max-width'));
+    // Read all paragraph styles before applying widths that can reflow the columns.
+    var widths = illustrations.map(({ paragraph }) =>
+      Math.max(1, Math.floor(pageContentWidth - horizontalInsets(window.getComputedStyle(paragraph))))
+    );
+    illustrations.forEach(({ image }, index) => {
+      if (widths[index] < pageImageLimit) image.style.setProperty('--hoshi-image-max-width', widths[index] + 'px');
+    });
   },
   getScrollContext: function() {
     var vertical = this.isVertical();
@@ -916,7 +939,7 @@ window.hoshiReader.initialize = function() {
     imageBridge: window.HoshiReaderImage,
     waitForImages: true
   });
-  var selectedFontReady = this.preloadBodyFont();
+  var selectedFontReady = window.hoshiReaderViewport.preloadBodyFont();
   var spacer = document.createElement('div');
   spacer.style.height = __HOSHI_TRAILING_SPACER_HEIGHT_LITERAL__;
   spacer.style.width = __HOSHI_TRAILING_SPACER_WIDTH_LITERAL__;
@@ -945,6 +968,7 @@ window.hoshiReader.initialize = function() {
       ]),
       imageSetupPromise
     ]).then(function() {
+      if (images.length) window.hoshiReader.fitStandaloneImageParagraphs();
       // Hidden measurement reads geometry after image setup and font readiness;
       // those reads flush layout and do not need the visible image-settle delay.
       if (!images.length || window.hoshiReaderMeasurement) return;
@@ -953,7 +977,12 @@ window.hoshiReader.initialize = function() {
     // Fork: reveal chapter-start opens after first paint; don't wait on image decode.
     if (!window.hoshiReaderMeasurement && !window.hoshiParagraph.enabled
         && __HOSHI_INITIAL_FRAGMENT_LITERAL__ === null && __HOSHI_INITIAL_PROGRESS__ <= 0) {
-      requestAnimationFrame(function() {
+      requestAnimationFrame(async function() {
+        var installHighlights = __HOSHI_INITIAL_HIGHLIGHTS__;
+        if (installHighlights) {
+          await imageReferencesReady;
+          installHighlights();
+        }
         window.hoshiReader.buildNodeOffsets();
         __HOSHI_RESTORE_SCRIPTS__
       });
@@ -968,6 +997,11 @@ window.hoshiReader.initialize = function() {
         window.hoshiParagraph.fragmentBlocks();
       }
       window.hoshiReader.ensureTwoPageParityFiller();
+      var installHighlights = __HOSHI_INITIAL_HIGHLIGHTS__;
+      if (installHighlights) {
+        await imageReferencesReady;
+        installHighlights();
+      }
       window.hoshiReader.buildNodeOffsets();
       return imageReferencesReady;
     }).then(function() {

@@ -2,8 +2,11 @@ package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +30,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.features.sync.SyncSettings
 import moe.antimony.hoshi.features.sync.SyncStorage
+import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
@@ -59,7 +63,11 @@ class BookshelfImportProgressTest {
             when (method.name) {
                 "loadBooks" -> {
                     loads.incrementAndGet()
-                    BookshelfLoadResult(entries.toList(), emptyMap(), emptyMap(), emptyList(), BookshelfSettings())
+                    // Keep the numbered imports visible in Unshelved after the batch completes.
+                    BookshelfLoadResult(
+                        entries.toList(), emptyMap(), emptyMap(), emptyList(),
+                        BookshelfSettings(showSeries = false), seriesCatalog = resolveBookSeries(entries),
+                    )
                 }
                 "loadRemoteBooks" -> RemoteBookshelfLoadResult()
                 else -> error("Unexpected repository operation: ${method.name}")
@@ -71,7 +79,7 @@ class BookshelfImportProgressTest {
         var observeImport = false
         val interruptedStates = mutableListOf<BookshelfUiState>()
         try {
-            instrumentation.runOnMainSync { viewModel = BookshelfViewModel(repository, storage) }
+            instrumentation.runOnMainSync { viewModel = BookshelfViewModel(repository, storage, Dispatchers.Default) }
             initialized = true
             compose.setContent {
                 val state by viewModel.uiState.collectAsState()
@@ -154,39 +162,62 @@ class BookshelfImportProgressTest {
 }
 
 @androidx.compose.runtime.Composable
-internal fun BookshelfFixture(state: BookshelfUiState) {
+internal fun BookshelfFixture(
+    state: BookshelfUiState,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit = {},
+    onStartSelecting: () -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onToggleSelectedBook: (BookEntry) -> Unit = {},
+    onSetShelfBooksSelected: (List<BookEntry>, Boolean) -> Unit = { _, _ -> },
+    onMarkSelectedBooks: (BookshelfMarkAction) -> Unit = {},
+    onMoveSelectedBooks: (String?) -> Unit = {},
+    onSetSelectedSeries: (Set<String>, SeriesChoice) -> Unit = { _, _ -> },
+    onCreateShelfForSelectedBooks: () -> Unit = {},
+    onCreateShelfForBook: (BookEntry) -> Unit = {},
+    onDeleteSelectedBooks: () -> Unit = {},
+    onImportFiles: (String?) -> Unit = {},
+    onImportFolder: (String?) -> Unit = {},
+    onOpenBook: (BookEntry) -> Unit = {},
+    onEditSeries: (BookEntry) -> Unit = {},
+    onRenameSeries: (String, String) -> Unit = { _, _ -> },
+    onRemoveSeries: (String) -> Unit = {},
+    onImportRemoteBook: (RemoteBookEntry) -> Unit = {},
+    onShelfExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
+    onReorderShelves: (List<String>, List<String>) -> Unit = { _, _ -> },
+    onSetShelfBookOrder: (moe.antimony.hoshi.epub.BookShelf, List<String>?) -> Unit = { _, _ -> },
+    onCreateShelf: () -> Unit = {},
+    onRenameShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
+    onDeleteShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
+    profileState: ProfileState = ProfileState(
+        listOf(HoshiProfile("fixture", "Fixture", "ja")), "fixture", "fixture", null, emptyMap(),
+    ),
+) {
+    val contextTarget = remember { mutableStateOf<BookContextMenuTarget?>(null) }
     BooksTab(
         layoutSpec = MainShellLayoutSpec.forWidthDp(400),
-        bookEntries = state.bookEntries,
-        remoteBookEntries = state.remoteBookEntries,
-        sections = state.sections,
-        bookProgressById = state.bookProgressById,
-        bookReadingStateById = state.bookReadingStateById,
-        remoteProgressById = state.remoteProgressById,
-        remoteImportProgressById = state.remoteImportProgressById,
-        remoteBusyBookIds = state.remoteBusyBookIds,
-        coverSourcesById = state.coverSourcesById,
-        remoteCoverSourcesById = state.remoteCoverSourcesById,
-        coverMode = state.coverMode,
-        hideCollapsedShelfThumbnails = state.hideCollapsedShelfThumbnails,
-        sortOption = state.sortOption,
-        hasLoadedBooks = state.hasLoadedBooks,
-        isLoading = state.isLoading,
-        blockingProgressMessage = state.blockingProgressMessage,
-        shelves = state.shelves,
-        isSelecting = false, selectedBookIds = emptySet(), shelfExpansionState = emptyMap(),
-        sortMenuExpanded = false, onSortMenuExpandedChange = {}, onSortChange = {},
-        onStartSelecting = {}, onClearSelection = {}, onToggleSelectedBook = {},
-        onShelfExpandedChange = { _, _ -> }, onMoveSelectedBooks = {},
-        onCreateShelfForSelectedBooks = {}, onDeleteSelectedBooks = {}, onManageShelves = {},
-        onImportFiles = {}, onImportFolder = {}, onOpenBook = {}, onRefreshRemoteBooks = {},
-        onImportRemoteBook = {}, onDeleteRemoteCandidate = {},
-        contextMenuTarget = null, onContextMenuTargetChange = {},
+        state = state,
+        onViewSettingsChange = onViewSettingsChange,
+        snackbarHostState = snackbarHostState,
+        onStartSelecting = onStartSelecting, onClearSelection = onClearSelection, onToggleSelectedBook = onToggleSelectedBook,
+        onSetShelfBooksSelected = onSetShelfBooksSelected, onMarkSelectedBooks = onMarkSelectedBooks,
+        onShelfExpandedChange = onShelfExpandedChange, onMoveSelectedBooks = onMoveSelectedBooks,
+        onCreateShelfForSelectedBooks = onCreateShelfForSelectedBooks, onDeleteSelectedBooks = onDeleteSelectedBooks,
+        onCreateShelf = onCreateShelf, onRenameShelf = onRenameShelf, onDeleteShelf = onDeleteShelf,
+        onRenameSeries = onRenameSeries,
+        onRemoveSeries = onRemoveSeries,
+        onSetSelectedSeries = onSetSelectedSeries,
+        onReorderShelves = onReorderShelves,
+        onSetShelfBookOrder = onSetShelfBookOrder,
+        onImportFiles = onImportFiles, onImportFolder = onImportFolder, onImportOpds = {}, onOpenBook = onOpenBook, onRefreshRemoteBooks = {},
+        onImportRemoteBook = onImportRemoteBook, onDeleteRemoteCandidate = {},
+        contextMenuTarget = contextTarget.value, onContextMenuTargetChange = { contextTarget.value = it },
         remoteContextMenuTarget = null, onRemoteContextMenuTargetChange = {},
         onDeleteCandidate = {}, onExportCandidate = {}, onMarkReadCandidate = {}, onMarkUnreadCandidate = {},
-        onRenameCandidate = {}, onMoveBook = { _, _ -> }, onCreateShelfForBook = {},
-        profileState = ProfileState(emptyList(), "fixture", "fixture", null, emptyMap()),
+        onRenameCandidate = {}, onEditSeries = onEditSeries, onMoveBook = { _, _ -> }, onCreateShelfForBook = onCreateShelfForBook,
+        profileState = profileState,
         onSetBookProfile = { _, _ -> }, syncSettings = SyncSettings(), driveAuthStatus = null,
-        onSyncBook = { _, _ -> }, onDownloadBook = {},
+        kosyncEnabled = false, syncMenuState = bookSyncMenuState(SyncSettings(), kosyncEnabled = false),
+        onSyncBook = { _, _ -> }, onSyncDetails = {}, onDownloadBook = {},
     )
 }

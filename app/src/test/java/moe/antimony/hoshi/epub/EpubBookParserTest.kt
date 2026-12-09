@@ -127,13 +127,56 @@ class EpubBookParserTest {
     }
 
     @Test
-    fun parsesAndTrimsFirstPackageAuthor() {
+    fun fallsBackToFirstCreatorWhenNoCreatorIsTaggedAsAuthor() {
         val root = tempFolder.newFolder("authored-book")
-        writeMinimalExtractedEpub(root, author = "  Jane Doe  ")
+        writeMinimalExtractedEpub(
+            root,
+            author = "  Jane Doe  ",
+            additionalMetadata = """
+                <dc:creator>Second creator</dc:creator>
+                <dc:contributor id="editor">Contributor</dc:contributor>
+                <meta refines="#editor" property="role" scheme="marc:relators">aut</meta>
+            """.trimIndent(),
+        )
 
         val book = parser().parse(root)
 
         assertEquals("Jane Doe", book.author)
+    }
+
+    @Test
+    fun prefersTaggedAuthorOverEarlierIllustratorInEpub2() {
+        val root = tempFolder.newFolder("epub2-author")
+        writeMinimalExtractedEpub(
+            root,
+            coverProperties = null,
+            additionalMetadata = """
+                <dc:creator xmlns:opf="http://www.idpf.org/2007/opf" opf:role="ill">Illustrator</dc:creator>
+                <dc:creator xmlns:opf="http://www.idpf.org/2007/opf" opf:role="aut">Author</dc:creator>
+            """.trimIndent(),
+            epubVersion = "2.0",
+        )
+
+        assertEquals("Author", parser().parse(root).author)
+    }
+
+    @Test
+    fun usesFirstCreatorWithAnyAuthorRoleInEpub3() {
+        val root = tempFolder.newFolder("epub3-author")
+        writeMinimalExtractedEpub(
+            root,
+            additionalMetadata = """
+                <dc:creator id="illustrator">Illustrator</dc:creator>
+                <dc:creator id="first-author">First author</dc:creator>
+                <dc:creator id="second-author">Second author</dc:creator>
+                <meta refines="#illustrator" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#second-author" property="role" scheme="marc:relators">aut</meta>
+                <meta refines="#first-author" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#first-author" property="role" scheme="marc:relators">aut</meta>
+            """.trimIndent(),
+        )
+
+        assertEquals("First author", parser().parse(root).author)
     }
 
     @Test
@@ -228,6 +271,23 @@ class EpubBookParserTest {
     }
 
     @Test
+    fun classifiesEpub2GuideTocWithWhitespaceBeforeContainerAndPackageDeclarations() {
+        val root = tempFolder.newFolder("whitespace-before-epub2-xml")
+        writeNestedEpub2NcxFixture(root)
+        for (path in listOf("META-INF/container.xml", "OEBPS/content.opf")) {
+            val file = root.resolve(path)
+            file.writeText(" \t\r\n" + file.readText())
+        }
+
+        val book = parser().parse(root)
+
+        assertEquals(
+            listOf("OEBPS/Text/contents.xhtml" to true, "OEBPS/Text/chapter.xhtml" to false),
+            book.chapters.map { it.href to it.isGuideToc },
+        )
+    }
+
+    @Test
     fun parsesPackedEpubIntoStableCacheDirectoryForRepeatedReads() {
         val archive = tempFolder.newFile("stable-packed.epub")
         val cacheRoot = tempFolder.newFolder("stable-cache")
@@ -238,7 +298,14 @@ class EpubBookParserTest {
         val second = parser().parsePacked(archive, cacheRoot)
 
         assertEquals(firstRoot?.canonicalFile, second.rootDirectory?.canonicalFile)
+        assertTrue(first.packedExtractionKey != null)
+        assertEquals(first.packedExtractionKey, second.packedExtractionKey)
         assertEquals(1, cacheRoot.listFiles().orEmpty().count { it.isDirectory })
+
+        writeMinimalEpubArchive(archive, title = "Replacement edition")
+        val replacement = parser().parsePacked(archive, cacheRoot)
+        assertEquals("Replacement edition", replacement.title)
+        assertTrue(first.packedExtractionKey != replacement.packedExtractionKey)
     }
 
     @Test
@@ -549,6 +616,9 @@ class EpubBookParserTest {
         writeContainer(root, packagePath = "OEBPS/content.opf")
         root.resolve("OEBPS/Text").mkdirs()
         root.resolve("OEBPS/Misc").mkdirs()
+        root.resolve("OEBPS/Text/contents.xhtml").writeText(
+            "<html><body><a href=\"chapter.xhtml#part-1\">Part One</a></body></html>",
+        )
         root.resolve("OEBPS/Text/chapter.xhtml").writeText(
             "<html><body><p>Intro</p><h1 id=\"part-1\">Part One</h1></body></html>",
         )
@@ -574,12 +644,17 @@ class EpubBookParserTest {
                 <dc:title>Nested EPUB 2 NCX</dc:title>
               </metadata>
               <manifest>
+                <item id="contents" href="Text/contents.xhtml" media-type="application/xhtml+xml"/>
                 <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
                 <item id="ncx" href="Misc/toc.ncx" media-type="application/x-dtbncx+xml"/>
               </manifest>
               <spine toc="ncx">
+                <itemref idref="contents"/>
                 <itemref idref="chapter"/>
               </spine>
+              <guide>
+                <reference type="toc" title="Contents" href="Text/contents.xhtml"/>
+              </guide>
             </package>
             """.trimIndent(),
         )

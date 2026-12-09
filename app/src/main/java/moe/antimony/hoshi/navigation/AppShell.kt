@@ -36,6 +36,8 @@ import androidx.navigation3.ui.NavDisplay
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.anki.AnkiView
+import moe.antimony.hoshi.features.anki.AnkiConnectView
+import moe.antimony.hoshi.features.anki.AnkiQueueView
 import moe.antimony.hoshi.features.anki.AnkiAdvancedView
 import moe.antimony.hoshi.features.anki.AnkiCardFormatView
 import moe.antimony.hoshi.features.bookshelf.BookshelfView
@@ -106,6 +108,7 @@ fun AppShell(
     val dictionarySession = rememberDictionarySearchSession()
     val statisticsBackStack = rememberNavBackStack(AppRoute.StatisticsRoute)
     val settingsBackStack = rememberNavBackStack(AppRoute.SettingsRoute)
+    LaunchedEffect(settingsBackStack) { settingsBackStack.collapseLegacyTtsSettings() }
     val bookRepository = appContainer.bookRepository
     val epubBookParser = appContainer.epubBookParser
     val readerRouteStateHolder = remember(bookRepository, epubBookParser) {
@@ -348,6 +351,8 @@ fun AppShell(
                     onSelectedTabChange = ::selectMainTab,
                     onOpenAnkiFormat = ::openAnkiFormat,
                     onOpenAnkiAdvanced = ::openAnkiAdvanced,
+                    onOpenAnkiConnect = { settingsBackStack.add(AppRoute.AnkiConnectRoute) },
+                    onOpenAnkiQueue = { settingsBackStack.add(AppRoute.AnkiQueueRoute) },
                     onOpenAcknowledgements = { settingsBackStack.add(AppRoute.SettingsDetailRoute(SettingsDetailSection.Acknowledgements)) },
                     onOpenDependencies = { settingsBackStack.add(AppRoute.SettingsDetailRoute(SettingsDetailSection.Dependencies)) },
                     onOpenTts = { settingsBackStack.add(AppRoute.TtsSettingsRoute) },
@@ -371,15 +376,14 @@ fun AppShell(
                     onDuplicated = ::returnFromDuplicatedAnkiFormat,
                     modifier = Modifier.fillMaxSize(),
                 )
-                AppRoute.TtsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsView(onClose = ::popRoute,
-                    onOpenSection = { section -> settingsBackStack.add(when (section) {
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Voice -> AppRoute.TtsVoiceSettingsRoute
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Replacements -> AppRoute.TtsReplacementsSettingsRoute
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Reading -> AppRoute.TtsReadingSettingsRoute
-                    }) })
-                AppRoute.TtsVoiceSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Voice, ::popRoute)
-                AppRoute.TtsReplacementsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Replacements, ::popRoute)
-                AppRoute.TtsReadingSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Reading, ::popRoute)
+                AppRoute.TtsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsView(onClose = ::popRoute)
+                AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute ->
+                    moe.antimony.hoshi.features.tts.TtsSettingsView(
+                        onClose = ::popRoute,
+                        initialTab = requireNotNull(legacyTtsSettingsTab(route)),
+                    )
+                AppRoute.AnkiConnectRoute -> AnkiConnectView(onClose = ::popRoute)
+                AppRoute.AnkiQueueRoute -> AnkiQueueView(onClose = ::popRoute)
                 AppRoute.AnkiAdvancedRoute -> AnkiAdvancedView(
                     onClose = ::popRoute,
                     modifier = Modifier.fillMaxSize(),
@@ -394,7 +398,7 @@ fun AppShell(
                         onReaderKeyEventHandlerChange = currentOnReaderKeyEventHandlerChange,
                         onReaderGenericMotionHandlerChange = currentOnReaderGenericMotionHandlerChange,
                         onBookmarkSaved = readerBookmarkRefreshState::markDirty,
-                        onBookLoaded = dictionarySession::clearForReader,
+                        onBookLoaded = dictionarySession::clearLookup,
                         onClose = ::closeReaderRoute,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -558,6 +562,8 @@ private fun SettingsDetailDestination(
     onSelectedTabChange: (MainTab) -> Unit,
     onOpenAnkiFormat: (String) -> Unit,
     onOpenAnkiAdvanced: () -> Unit,
+    onOpenAnkiConnect: () -> Unit,
+    onOpenAnkiQueue: () -> Unit,
     onOpenTts: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenDependencies: () -> Unit,
@@ -573,6 +579,8 @@ private fun SettingsDetailDestination(
             onClose = onClose,
             onOpenFormat = onOpenAnkiFormat,
             onOpenAdvanced = onOpenAnkiAdvanced,
+            onOpenConnect = onOpenAnkiConnect,
+            onOpenQueue = onOpenAnkiQueue,
             modifier = Modifier.fillMaxSize(),
         )
         SettingsDetailSection.Profiles -> ProfilesView(
@@ -651,6 +659,7 @@ private fun AppRoute.toMainTab(): MainTab = when (this) {
     is AppRoute.ReaderRoute -> MainTab.Books
     is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
+    AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute -> MainTab.Settings
     is AppRoute.AnkiCardFormatRoute, AppRoute.AnkiAdvancedRoute, AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute -> MainTab.Settings
 }
 

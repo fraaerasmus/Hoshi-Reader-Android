@@ -6,10 +6,19 @@ import uniffi.hoshiepub.ManifestItem
 import uniffi.hoshiepub.parseExtractedEpub
 import java.io.File
 import java.net.URI
+import java.nio.file.Files
 import javax.inject.Inject
+import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.di.CacheDir
+import org.w3c.dom.Document
+
+// rbook can read package metadata directly from the ZIP without extracting the reader's resources.
+internal fun readPackedEpubAuthor(epub: File): String? =
+    parseExtractedEpub(epub.absolutePath).use { it.trimmedAuthor() }
+
+private fun NativeEpubBook.trimmedAuthor(): String? = author()?.trim()?.takeIf { it.isNotEmpty() }
 
 data class EpubBook(
     val title: String,
@@ -21,10 +30,12 @@ data class EpubBook(
     val rootDirectory: File? = null,
     val bookInfo: BookInfo = buildBookInfo(chapters),
     val author: String? = null,
+    internal val packedExtractionKey: String? = null,
 ) {
     internal val imageReferenceCounts: Map<String, Int> by lazy { countImageReferences() }
     // Directory boundaries belong to this immutable book snapshot, not a page or timer tick.
     internal val tocChapterStarts: List<Int> by lazy { buildTocChapterStarts() }
+    internal val contentsEntries: List<EpubContentsEntry> by lazy { buildContentsEntries() }
     internal val tocHrefIndex: EpubTocHrefIndex by lazy { EpubTocHrefIndex(chapters) }
 
     fun readResource(path: String): ByteArray? {
@@ -86,6 +97,11 @@ class EpubBookParser internal constructor(
 
     constructor() : this(File(System.getProperty("java.io.tmpdir"), "hoshi-epub-parser-cache"))
 
+    internal fun removePackedExtraction(epub: File) {
+        val extracted = cacheDir.resolve("epub-open").resolve(epub.stableExtractionDirectoryName())
+        check(extracted.deleteRecursively()) { "Unable to remove cached EPUB." }
+    }
+
     fun parse(root: File, fallbackTitle: String? = null, cachedBookInfo: BookInfo? = null): EpubBook {
         if (root.isFile && root.extension.equals("epub", ignoreCase = true)) {
             return parsePacked(root, fallbackTitle = fallbackTitle ?: root.nameWithoutExtension, cachedBookInfo = cachedBookInfo)
@@ -121,10 +137,22 @@ class EpubBookParser internal constructor(
             check(!book.hasMissingChapterFiles()) {
                 "Packed EPUB extraction is missing reader chapter resources."
             }
-            book
+            // Rebuilding a missing extraction also replaces its container descriptor.
+            val extractionTime = extractedRoot.resolve("META-INF/container.xml").lastModified()
+            book.copy(packedExtractionKey = "${epubFile.absolutePath}\u0000${extractedRoot.path}\u0000$extractionTime")
         }.onFailure {
             extractedRoot.deleteRecursively()
         }.getOrThrow()
+    }
+
+    internal fun readPackedBookInfo(epub: File): BookInfo {
+        val scratch = Files.createTempDirectory(Files.createDirectories(cacheDir.toPath()), "downloaded-epub-").toFile()
+        try {
+            EpubArchiveExtractor().extract(epub, scratch)
+            return parseExtracted(scratch).bookInfo
+        } finally {
+            scratch.deleteRecursively()
+        }
     }
 
     private fun parseExtracted(root: File, fallbackTitle: String? = null, cachedBookInfo: BookInfo? = null): EpubBook {
@@ -196,7 +224,7 @@ class EpubBookParser internal constructor(
             resources = resources,
             rootDirectory = root,
             bookInfo = reusableBookInfo ?: buildBookInfo(chapters, tocItems, root),
-            author = author()?.trim()?.takeIf { it.isNotEmpty() },
+            author = trimmedAuthor(),
         )
     }
 
@@ -250,12 +278,13 @@ private fun EpubBook.hasMissingChapterFiles(): Boolean {
 private fun File.packedEpubFileFromBookRoot(): File? {
     if (!isDirectory) return null
     val root = canonicalFile
-    val metadataEpub = runCatching {
+    val metadata = runCatching {
         val metadataFile = resolve("metadata.json")
         if (!metadataFile.isFile) return@runCatching null
-        epubParserJson.decodeFromString(BookMetadata.serializer(), metadataFile.readText()).epub
+        epubParserJson.decodeFromString(BookMetadata.serializer(), metadataFile.readText())
     }.getOrNull()
-    metadataEpub
+    check(metadata?.epubRemoved != true) { "The EPUB has been removed." }
+    metadata?.epub
         ?.takeIf { it.isNotBlank() }
         ?.let { root.safeChildFile(it) }
         ?.takeIf(File::isFile)
@@ -278,7 +307,7 @@ private fun File.stableExtractionDirectoryName(): String {
     val canonical = canonicalFile
     val prefix = nameWithoutExtension.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "book" }
     val pathHash = canonical.absolutePath.hashCode().toUInt().toString(16)
-    return "$prefix-$pathHash-${lastModified()}-${length()}"
+    return "$prefix-$pathHash-${lastModified()}-${length()}".fitUtf8PathComponent(MAX_PATH_COMPONENT_UTF8_BYTES)
 }
 
 private val epubParserJson = Json {
@@ -351,7 +380,7 @@ private fun File.readGuideTocHrefs(): Set<String> =
                 runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
             }
             .newDocumentBuilder()
-        val container = documentBuilder.parse(resolve("META-INF/container.xml"))
+        val container = documentBuilder.parseGuideXml(resolve("META-INF/container.xml"))
         val rootfiles = container.getElementsByTagNameNS("*", "rootfile")
         val packagePath = (0 until rootfiles.length)
             .asSequence()
@@ -362,7 +391,7 @@ private fun File.readGuideTocHrefs(): Set<String> =
             ?: return@runCatching emptySet()
         val packageFile = resolve(packagePath)
         val packageDir = packageFile.parentFile ?: this
-        val packageDocument = documentBuilder.parse(packageFile)
+        val packageDocument = documentBuilder.parseGuideXml(packageFile)
         val references = packageDocument.getElementsByTagNameNS("*", "reference")
         buildSet {
             for (index in 0 until references.length) {
@@ -375,6 +404,21 @@ private fun File.readGuideTocHrefs(): Set<String> =
             }
         }
     }.getOrDefault(emptySet())
+
+private fun DocumentBuilder.parseGuideXml(file: File): Document = file.inputStream().buffered().use { input ->
+    // Leave BOMs and multibyte encodings to the XML parser.
+    input.mark(2)
+    if (input.read().isXmlWhitespace() && input.read() != 0) {
+        input.reset()
+        do {
+            input.mark(1)
+        } while (input.read().isXmlWhitespace())
+    }
+    input.reset()
+    parse(input, file.toURI().toASCIIString())
+}
+
+private fun Int.isXmlWhitespace(): Boolean = this == 0x09 || this == 0x0A || this == 0x0D || this == 0x20
 
 private fun String.normalizeResourceHref(): String =
     trim()

@@ -6,7 +6,6 @@
     const HIGHLIGHT_LINE_SIZE = 1.5;
     const HIGHLIGHT_INLINE_MERGE_TOLERANCE = 1;
     const frames = new Map();
-    const frameSources = new WeakMap();
     let idleRootRecord = null;
     let rootHighlight = null;
     let sasayakiHighlight = null;
@@ -170,6 +169,7 @@
         const message = {
             type: 'renderPopup',
             popupId: payload.id,
+            resultKey: payload.contentKey || payload.id,
             entriesCount: payload.entriesCount || 0,
             initialEntryJson: payload.initialEntryJson || null
         };
@@ -220,6 +220,7 @@
     }
 
     function setContentReady(record, ready) {
+        if (!ready) record.revealNotified = false;
         record.contentReady = ready;
         record.shell.dataset.contentReady = String(ready);
         syncRootReveal();
@@ -228,13 +229,17 @@
     function setRevealReady(record, ready) {
         record.revealReady = ready;
         record.shell.dataset.revealReady = String(ready);
+        if (ready && record.contentReady && record.payload && !record.revealNotified) {
+            record.revealNotified = true;
+            record.iframe.contentWindow?.postMessage({ type: 'popupRevealed', popupId: record.payload.id }, ORIGIN);
+        }
     }
 
     function resetIframe(record) {
         record.iframe.contentWindow?.postMessage({ type: 'resetPopup' }, ORIGIN);
     }
 
-    function createRecord(payload = null) {
+    function createRecord() {
         const shell = document.createElement('div');
         shell.className = 'hoshi-reader-popup-shell';
         shell.dataset.contentReady = 'false';
@@ -242,14 +247,11 @@
         iframe.className = 'hoshi-reader-popup-iframe';
         iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
         shell.dataset.revealReady = 'false';
-        const record = { shell, iframe, payload, contentReady: false, revealReady: false, loaded: false, root: false };
+        const record = { shell, iframe, payload: null, contentReady: false, revealReady: false, loaded: false, root: false };
         iframe.addEventListener('load', () => {
             record.themeKey = null;
             record.loaded = true;
-            if (record.payload) {
-                frameSources.set(iframe.contentWindow, record.payload.id);
-                renderIframe(record);
-            }
+            if (record.payload) renderIframe(record);
         });
         shell.appendChild(iframe);
         return record;
@@ -276,32 +278,25 @@
 
     function activateRecord(payload, isRoot) {
         let record = frames.get(payload.id);
-        let needsRender = false;
+        const previous = record?.payload;
         if (!record) {
             if (isRoot && idleRootRecord) {
                 record = idleRootRecord;
                 idleRootRecord = null;
-                needsRender = true;
             } else {
-                record = createRecord(payload);
+                record = createRecord();
                 ensureLayer().appendChild(record.shell);
-                needsRender = true;
             }
             frames.set(payload.id, record);
         }
-        if (shouldReplaceIframeContent(record.payload, payload)) {
-            needsRender = true;
-        }
+        const needsRender = shouldReplaceIframeContent(previous, payload);
         record.root = isRoot;
         record.payload = payload;
         if (needsRender) {
             record.tabs = null;
             setContentReady(record, false);
             setRevealReady(record, false);
-            resetIframe(record);
-            if (record.iframe.contentWindow) {
-                frameSources.set(record.iframe.contentWindow, payload.id);
-            }
+            if (previous) resetIframe(record);
         }
         return { record, needsRender };
     }
@@ -360,7 +355,6 @@
                 record.shell.remove();
             }
         }
-        cleanupLayerIfIdle();
     }
 
     function activeRootRecord() {
@@ -677,8 +671,10 @@
         const items = Array.isArray(payload) ? payload : (payload?.popups || []);
         rootHighlight = Array.isArray(payload) ? null : (payload?.rootHighlight || null);
         const activeIds = new Set(items.map(item => item.id));
-        items.forEach((item, index) => renderPayload(item, index));
+        // Park the outgoing root before allocating the incoming root so it can reuse the loaded iframe.
         removeMissing(activeIds);
+        items.forEach((item, index) => renderPayload(item, index));
+        cleanupLayerIfIdle();
         syncRootReveal();
     }
 
@@ -692,7 +688,13 @@
 
     function resolveMessage(popupId, id, body) {
         const record = frames.get(popupId);
-        record?.iframe.contentWindow?.postMessage({ type: 'reply', id, body }, ORIGIN);
+        record?.iframe.contentWindow?.postMessage({ type: 'reply', popupId, id, body }, ORIGIN);
+    }
+
+    function refreshAnkiDuplicates() {
+        for (const record of frames.values()) {
+            record.iframe.contentWindow?.postMessage({ type: 'refreshAnkiDuplicates' }, ORIGIN);
+        }
     }
 
     function highlightSelection(popupId, count) {
@@ -704,25 +706,20 @@
         const record = frames.get(popupId);
         if (!record) return;
         record.iframe.contentWindow?.postMessage({ type: 'navigateBack' }, ORIGIN);
-        postNative({ name: 'navigateBack', popupId });
     }
 
     function navigateForward(popupId) {
         const record = frames.get(popupId);
         if (!record) return;
         record.iframe.contentWindow?.postMessage({ type: 'navigateForward' }, ORIGIN);
-        postNative({ name: 'navigateForward', popupId });
     }
 
     function navigateTo(popupId, index) {
         const record = frames.get(popupId);
         const steps = index - (record?.tabs?.activeIndex ?? index);
         if (!record || !steps) return;
+        // The iframe reports the resulting history counts itself (historyNavigated).
         record.iframe.contentWindow?.postMessage({ type: 'navigateTo', index }, ORIGIN);
-        const name = steps < 0 ? 'navigateBack' : 'navigateForward';
-        for (let step = 0; step < Math.abs(steps); step++) {
-            postNative({ name, popupId });
-        }
     }
 
     function postToTopPopup(message) {
@@ -771,14 +768,13 @@
     window.addEventListener('message', function(event) {
         if (event.origin !== ORIGIN) return;
         const data = event.data || {};
-        const popupId = data.popupId || frameSources.get(event.source);
+        const popupId = data.popupId;
         if (data.source !== 'hoshi-popup-iframe' || !popupId) return;
         const record = frames.get(popupId);
-        if (data.name === 'contentReady' && record) {
-            setContentReady(record, true);
-        }
+        if (!record || event.source !== record.iframe.contentWindow) return;
+        if (data.name === 'contentReady') setContentReady(record, true);
         if (data.name === 'historyTabs') {
-            if (record?.payload) {
+            if (record.payload) {
                 record.tabs = data.body;
                 renderControls(record.shell, record.payload, record.iframe, record.tabs);
             }
@@ -983,6 +979,7 @@
     window.hoshiReaderPopupHost = {
         renderStack,
         resolveMessage,
+        refreshAnkiDuplicates,
         highlightSelection,
         navigateBack,
         navigateForward,

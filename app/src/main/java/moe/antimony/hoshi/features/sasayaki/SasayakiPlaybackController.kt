@@ -81,7 +81,7 @@ internal class SasayakiPlaybackController(
     private var matchData: SasayakiMatchData?,
     initialPlayback: SasayakiPlaybackData?,
     persistenceScope: CoroutineScope,
-    private val getCurrentChapterIndex: () -> Int,
+    private val getCurrentChapterIndex: () -> Int?,
     onCue: (SasayakiMatch, Boolean, SasayakiCueRevealSource) -> Unit,
     onClearCue: () -> Unit,
     playbackPreparer: SasayakiPlaybackPreparer,
@@ -523,9 +523,16 @@ internal class SasayakiPlaybackController(
     override fun release() {
         released = true
         clearPageRange()
-        clearAutoPageHoldResume()
-        deferredPlaybackCommand.cancel()
         teardownPlayer(clearCue = true)
+    }
+
+    internal fun onPlaybackServiceStopped() {
+        val shouldSavePosition = hasAudio && playbackLifecycle.hasEngine
+        releasePlaybackEngine()
+        if (shouldSavePosition && currentTime != playback.lastPosition) {
+            playbackPersistence.savePosition(currentTime)
+        }
+        cueDisplayActionDispatcher.apply(cueDisplay.clear())
     }
 
     private fun clearAutoPageHoldResume() {
@@ -577,14 +584,16 @@ internal class SasayakiPlaybackController(
         return started
     }
 
-    private fun withPreparedPlayback(runPreparedCommand: () -> Boolean): Boolean =
-        deferredPlaybackCommand.run(
+    private fun withPreparedPlayback(runPreparedCommand: () -> Boolean): Boolean {
+        if (released) return false
+        return deferredPlaybackCommand.run(
             hasPreparedEngine = playbackLifecycle.hasEngine,
             requestPlaybackEnvironment = onPlaybackStartRequested,
             runPreparedCommand = {
                 (playbackLifecycle.hasEngine || restoreAudio()) && runPreparedCommand()
             },
         )
+    }
 
     private fun handleSeekComplete() {
         val pageSeek = pendingPageSeek
@@ -729,12 +738,16 @@ internal class SasayakiPlaybackController(
         updateCue(returnPosition)
     }
 
-    private fun teardownPlayer(clearCue: Boolean) {
+    private fun releasePlaybackEngine() {
         speedBoostRate = null
-        deferredPlaybackCommand.cancel()
-        onForegroundPlaybackRequestedChanged(false)
+        playbackState.cancelPendingSeek()
         pausePlayback(restoreTemporaryPosition = true)
+        playbackState.clearStopPlaybackTime()
         playbackLifecycle.releaseEngine()
+    }
+
+    private fun teardownPlayer(clearCue: Boolean) {
+        releasePlaybackEngine()
         audioAvailability.markAudioUnavailable()
         updateMediaSentence(currentTime)
         if (clearCue) cueDisplayActionDispatcher.apply(cueDisplay.clear())

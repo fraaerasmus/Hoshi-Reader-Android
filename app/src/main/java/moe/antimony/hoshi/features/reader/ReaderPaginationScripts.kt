@@ -22,7 +22,7 @@ internal enum class ReaderNavigationResult {
 
 internal object ReaderPaginationScripts {
     fun showSearchHighlightInvocation(highlight: ReaderSearchHighlight): String =
-        "window.hoshiHighlights.showSearchHighlight(${highlight.offset}, ${highlight.length})"
+        "window.hoshiHighlights.showSearchHighlight(${highlight.offset}, ${highlight.length}, ${highlight.chapterIndex})"
 
     fun clearSearchHighlightInvocation(): String =
         "if (window.hoshiHighlights) window.hoshiHighlights.clearSearchHighlight()"
@@ -30,8 +30,35 @@ internal object ReaderPaginationScripts {
     fun paginateInvocation(direction: ReaderNavigationDirection): String =
         "window.hoshiReader.paginateWithProgress('${direction.jsValue}')"
 
+    fun configureContinuousViewportInvocation(settings: ReaderSettings): String {
+        val layout = ReaderGeneratedLayout.from(settings)
+        val arguments = listOf(
+            layout.viewportHorizontalPaddingRatio, layout.viewportVerticalPaddingRatio,
+            settings.verticalPadding / 200.0, settings.verticalPadding / 100.0,
+            layout.imageWidthViewportRatio, layout.imageWidthReductionPx, layout.imageHeightViewportRatio,
+        )
+        return "window.hoshiReader.configureViewport(${arguments.joinToString()})"
+    }
+
     fun progressInvocation(): String =
         "window.hoshiReader.calculateProgress()"
+
+    fun chromeBackdropInvocation(backdrop: ReaderChromeBackdrop): String = """
+        (() => {
+            const root = document.documentElement;
+            if (${backdrop.topDepth > 0 || backdrop.bottomDepth > 0} && !root.querySelector(':scope > hoshi-chrome-blur')) {
+                const wide = document.createElementNS('http://www.w3.org/1999/xhtml', 'hoshi-chrome-blur');
+                const fine = wide.cloneNode(false);
+                fine.setAttribute('data-fine', '');
+                root.append(wide, fine);
+            }
+            root.toggleAttribute('data-hoshi-chrome-top', ${backdrop.topDepth > 0});
+            root.toggleAttribute('data-hoshi-chrome-bottom', ${backdrop.bottomDepth > 0});
+            root.style.setProperty('--hoshi-chrome-top-depth', '${backdrop.topDepth}px');
+            root.style.setProperty('--hoshi-chrome-bottom-depth', '${backdrop.bottomDepth}px');
+            root.toggleAttribute('data-hoshi-chrome-visible', ${backdrop.visible});
+        })();
+    """.trimIndent()
 
     fun applySasayakiCuesInvocation(cuesJson: String): String =
         "if (window.hoshiReader && typeof window.hoshiReader.applySasayakiCues === 'function') { window.hoshiReader.applySasayakiCues($cuesJson); }"
@@ -94,6 +121,7 @@ internal object ReaderPaginationScripts {
         assets: ReaderWebAssets? = null,
         paginatedTwoPage: Boolean = false,
         measurementOnly: Boolean = false,
+        initialChapterIndex: Int = 0,
     ): String {
         val initialRestoreScript = initialFragment?.let { fragment ->
             "window.hoshiReader.jumpToFragment(${fragment.javaScriptStringLiteral()});"
@@ -105,13 +133,13 @@ internal object ReaderPaginationScripts {
         }
         val restoreScripts = if (measurementOnly) {
             "window.hoshiReader.calculatePageStartsForMeasurement().then(starts => window.HoshiReaderPages.postMessage(${restoreToken.javaScriptStringLiteral()}, JSON.stringify(starts)));"
-        } else readerRestoreScripts(
-            sasayakiCuesJson = sasayakiCuesJson,
-            highlightsJson = highlightsJson,
-            initialRestoreScript = initialRestoreScript,
-        )
+        } else initialRestoreScript
+        val initialHighlights = if (measurementOnly) {
+            "null"
+        } else readerInitialHighlightsScript(sasayakiCuesJson, highlightsJson)
         val generatedLayout = ReaderGeneratedLayout.from(settings, paginatedTwoPage)
         val body = template.render(mapOf(
+            "__HOSHI_INITIAL_CHAPTER_INDEX__" to initialChapterIndex.toString(),
             "__HOSHI_PAGINATED_TWO_PAGE__" to paginatedTwoPage.toString(),
             "__HOSHI_INITIAL_PROGRESS__" to initialProgress.toString(),
             "__HOSHI_INITIAL_FRAGMENT_LITERAL__" to (initialFragment?.javaScriptStringLiteral() ?: "null"),
@@ -121,8 +149,7 @@ internal object ReaderPaginationScripts {
             "__HOSHI_PARAGRAPH_SPLIT_DIALOGUE__" to settings.splitDialogue.toString(),
             "__HOSHI_PARAGRAPH_TEXT_ANIMATION__" to settings.textAnimation.toString(),
             "__HOSHI_PARAGRAPH_TEXT_SPEED__" to settings.textSpeed.coerceParagraphTextSpeed().toString(),
-            "__HOSHI_CONTINUOUS_HORIZONTAL_PADDING_RATIO__" to generatedLayout.viewportHorizontalPaddingRatio.toString(),
-            "__HOSHI_CONTINUOUS_VERTICAL_PADDING_RATIO__" to generatedLayout.viewportVerticalPaddingRatio.toString(),
+            "__HOSHI_CONFIGURE_CONTINUOUS_VIEWPORT__" to configureContinuousViewportInvocation(settings),
             "__HOSHI_VERTICAL_PADDING_BLOCK_RATIO__" to (settings.verticalPadding / 200.0).toString(),
             "__HOSHI_VERTICAL_PADDING_GAP_RATIO__" to (settings.verticalPadding / 100.0).toString(),
             "__HOSHI_IMAGE_WIDTH_VIEWPORT_RATIO__" to generatedLayout.imageWidthViewportRatio.toString(),
@@ -131,6 +158,7 @@ internal object ReaderPaginationScripts {
             "__HOSHI_TRAILING_SPACER_HEIGHT_LITERAL__" to settings.trailingSpacerHeightCss.javaScriptSingleQuotedStringLiteral(),
             "__HOSHI_TRAILING_SPACER_WIDTH_LITERAL__" to settings.trailingSpacerWidthCss.javaScriptSingleQuotedStringLiteral(),
             "__HOSHI_BLUR_IMAGES__" to settings.blurImages.toString(),
+            "__HOSHI_INITIAL_HIGHLIGHTS__" to initialHighlights,
             "__HOSHI_RESTORE_SCRIPTS__" to restoreScripts,
         ))
         return "<script>\n" + (if (measurementOnly) "window.hoshiReaderMeasurement = true;\n" else "") + "$body\n</script>"
@@ -204,15 +232,16 @@ private object SourceTreeReaderPaginationAssets {
     }
 }
 
-private fun readerRestoreScripts(
+private fun readerInitialHighlightsScript(
     sasayakiCuesJson: String?,
     highlightsJson: String?,
-    initialRestoreScript: String,
-): String = listOfNotNull(
-    highlightsJson?.let { "window.hoshiHighlights.applyHighlights($it);" },
-    sasayakiCuesJson?.let { "window.hoshiReader.applySasayakiCues($it);" },
-    initialRestoreScript,
-).joinToString(separator = "\n")
+): String {
+    if (sasayakiCuesJson == null && highlightsJson == null) return "null"
+    return listOfNotNull(
+        highlightsJson?.let { "window.hoshiHighlights.applyHighlights($it, false);" },
+        sasayakiCuesJson?.let { "window.hoshiReader.applySasayakiCues($it, false);" },
+    ).joinToString(separator = "\n", prefix = "function() {\n", postfix = "\n}")
+}
 
 private fun String.javaScriptStringLiteral(): String =
     buildString(length + 2) {
@@ -247,4 +276,4 @@ private fun String.javaScriptSingleQuotedStringLiteral(): String =
     }
 
 private fun SasayakiCueRange.toJavaScriptObjectLiteral(): String =
-    "{id:${id.javaScriptStringLiteral()},start:$start,length:$length}"
+    "{id:${id.javaScriptStringLiteral()},start:$start,length:$length${chapterIndex?.let { ",chapterIndex:$it" }.orEmpty()}}"

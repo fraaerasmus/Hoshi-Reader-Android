@@ -42,6 +42,32 @@ class ReaderSettingsRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    @Test fun progressScrubberDefaultsOnAndCanBeDisabledPerProfile() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("scrubber-profiles"))
+        val defaultId = profiles.state.value.defaultProfileId
+        val other = profiles.createProfile("Other", "en")
+        for (id in listOf(defaultId, other.id)) {
+            profiles.readerSettingsFile(id).apply {
+                parentFile!!.mkdirs()
+                writeText("""{"showProgress":true,"showProgressTop":false}""")
+            }
+        }
+        profiles.activateGlobal(defaultId)
+        repository(profileRepository = profiles).use { handle ->
+            assertTrue(handle.settings.first().showProgressScrubber)
+            handle.update { it.copy(showProgressScrubber = false) }
+            profiles.activateGlobal(other.id)
+            assertTrue(handle.settings.first().showProgressScrubber)
+        }
+        profiles.activateGlobal(defaultId)
+        repository(profileRepository = profiles, fileName = "scrubber-reopened.preferences_pb").use { handle ->
+            val settings = handle.settings.first()
+            assertFalse(settings.showProgressScrubber)
+            assertTrue(settings.showProgress)
+            assertFalse(settings.showProgressTop)
+        }
+    }
+
     @Test fun countPreferenceMigratesOnceAndProfilePagesWinOverLegacyVisibility() = runBlocking {
         repository().use { handle ->
             handle.editPreferences {
@@ -353,7 +379,6 @@ class ReaderSettingsRepositoryTest {
             assertFalse(settings.showStatisticsToggle)
             assertFalse(settings.showReadingSpeed)
             assertFalse(settings.showReadingTime)
-            assertEquals(20, settings.chapterSwipeDistance)
             assertEquals(72, settings.pageSwipeThresholdPx)
             assertEquals(5, settings.horizontalPadding)
             assertEquals(0, settings.verticalPadding)
@@ -480,7 +505,6 @@ class ReaderSettingsRepositoryTest {
                 selectedFont = ReaderFontManager.defaultMinchoFont,
                 fontSize = 29,
                 viewMode = ReaderViewMode.Continuous,
-                chapterSwipeDistance = 120,
                 pageSwipeThresholdPx = 500,
                 topSafeAreaDp = 100,
                 bottomSafeAreaDp = 100,
@@ -510,7 +534,6 @@ class ReaderSettingsRepositoryTest {
             assertEquals(29, migrated.fontSize)
             assertEquals(ReaderViewMode.Continuous, migrated.viewMode)
             assertTrue(migrated.continuousMode)
-            assertEquals(60, migrated.chapterSwipeDistance)
             assertEquals(360, migrated.pageSwipeThresholdPx)
             assertEquals(72, migrated.topSafeAreaDp)
             assertEquals(72, migrated.bottomSafeAreaDp)
@@ -565,7 +588,6 @@ class ReaderSettingsRepositoryTest {
                     showStatisticsToggle = true,
                     showReadingSpeed = true,
                     showReadingTime = true,
-                    chapterSwipeDistance = 35,
                     pageSwipeThresholdPx = 108,
                     horizontalPadding = 12,
                     verticalPadding = 6,
@@ -634,7 +656,6 @@ class ReaderSettingsRepositoryTest {
             assertTrue(saved.showStatisticsToggle)
             assertTrue(saved.showReadingSpeed)
             assertTrue(saved.showReadingTime)
-            assertEquals(35, saved.chapterSwipeDistance)
             assertEquals(108, saved.pageSwipeThresholdPx)
             assertEquals(12, saved.horizontalPadding)
             assertEquals(6, saved.verticalPadding)
@@ -861,6 +882,7 @@ class ReaderSettingsRepositoryTest {
                 this[intPreferencesKey("visualNovelRevealSpeed")] = 0
                 this[booleanPreferencesKey("visualNovelClickAdvance")] = true
                 this[booleanPreferencesKey("paragraphClickAdvance")] = false
+                this[intPreferencesKey("chapterSwipeDistance")] = 20
             }
             val settings = repository.settings.first()
             assertEquals(ReaderViewMode.Paginated, settings.viewMode)

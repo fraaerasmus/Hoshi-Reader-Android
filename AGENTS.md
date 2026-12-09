@@ -7,6 +7,7 @@ Hoshi Reader Android 是使用 Kotlin 和 Jetpack Compose 开发的原生 Androi
 
 - 开始任务先检查 Git 状态，保留无关改动。修改 App 代码前，读取 [通用实现契约](docs/ARCHITECTURE.md#common-implementation-contracts)，再按架构索引查相关领域约束、owner、代码与测试，通过对应 owner 实现改动。涉及边界调整时先在当前任务说明。
 - 日常开发以本次需求和 Android 架构契约为依据，结合当前代码与测试梳理交互、状态流和边界行为；修复问题先定位根因。
+- 只有用户明确要求时，才将专门的无障碍适配纳入设计、实现、审查和验收，包括 TalkBack、屏幕阅读器语义、播报、无障碍焦点和遍历顺序。确认常规输入和界面行为不受影响后，可以移除已有的无障碍专用代码。
 - iOS 功能迁移通过 `sync-ios-upstream` 流程及 `docs/IOS_UPSTREAM_SYNC_QUEUE.md` 推进；迁移和行为对齐任务以 `reference/Hoshi-Reader-iOS` 的对应实现为依据。
 - Android 平台能力、权限、SAF、WebView、Media3、WorkManager、Google/Jetpack API、打包、安装和后台机制，优先查官方文档确认当前推荐做法。
 
@@ -41,9 +42,11 @@ Hoshi Reader Android 是使用 Kotlin 和 Jetpack Compose 开发的原生 Androi
 
 ### Changelog 写法
 
-- 记录普通用户能感知的 App 变化；每条用一句话说明用户得到什么或哪个问题被修复，同一功能合并表达。
-- 用户可见变更更新 `[Unreleased]`。未发布功能的后续调整合并到原 Added/Changed 条目；只有已发布版本中用户可遇到的问题才写 Fixed。
-- 实现/修复 issue 且变化对用户可见时，在条目中引用 issue。
+- 日常修改限于 `[Unreleased]`。除正式发布或明确要求修订历史外，保留已发布条目原文。
+- 先核对两条基线：用分支与合入目标（通常是 `origin/main`）的差异确定本次贡献，用最近发布版本与当前实现的差异确定读者实际得到的变化。已有未发布功能的后续调整并入原 Added/Changed 条目。分支开发中引入又修回的问题不单列，只有已发布版本中用户能遇到的问题才写 Fixed。
+- 每条用一句普通读者能懂的话，写清用户在什么操作下能做什么、看到什么，或原先会遇到什么问题。同一用户行为合并表达，互不相关的变化分开写。缓存、索引、回调等实现细节留在提交或架构文档中。
+- “更快”“更流畅”“更省内存”等比较必须有与所述场景、基线相符的对照证据。只能确认行为变化时，就写可观察到的行为；只有内部实现变化时，省略该条。
+- 修改或审查 changelog 时，提交前主动通读整个 `[Unreleased]`，对照实现、测试或实测逐条核实事实、分类和措辞，并核对本轮有用户可见结果的功能请求和修复 issue 都已链接到相应条目。
 
 ## 工作区、验证与提交
 

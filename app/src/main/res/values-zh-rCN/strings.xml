@@ -29,6 +29,7 @@
     <string name="action_undo">撤销</string>
     <string name="action_pull">拉取</string>
     <string name="action_push">推送</string>
+    <string name="action_reorder">调整顺序</string>
     <string name="action_save">保存</string>
     <string name="action_edit">编辑</string>
     <string name="action_choose">选择</string>
@@ -151,25 +152,64 @@
     <string name="bookshelf_delete_remote_book">从 Google Drive 删除</string>
     <string name="bookshelf_delete_remote_book_title_format">从 Google Drive 删除“%1$s”？</string>
     <string name="bookshelf_delete_remote_book_confirmation">这会将远端 Google Drive 文件夹移入回收站。本地书籍不会被删除。</string>
+    <string name="bookshelf_completion_date">读完日期</string>
+    <string name="bookshelf_completion_unknown">日期未知</string>
+    <string name="bookshelf_remove_epub">移除 EPUB</string>
+    <string name="bookshelf_remove_epubs">移除 EPUB 文件</string>
+    <string name="bookshelf_remove_epub_hint">可释放本机 %1$s 空间，同步时也会从 Google Drive 移除 EPUB。封面和阅读记录会保留。</string>
+    <string name="bookshelf_epub_changed_format">《%1$s》的 EPUB 在移除前已发生变化。请检查后重试。</string>
+    <string name="bookshelf_epub_archived">EPUB 已移除。重新导入后即可阅读。</string>
+    <string name="bookshelf_archive_icon">EPUB 已归档</string>
     <string name="bookshelf_mark_read_title_format">将“%1$s”标记为已读？</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">标题</string>
     <string name="bookshelf_section_reading">正在阅读</string>
+    <string name="bookshelf_section_completed">已读</string>
+    <string name="bookshelf_view_options">书库视图</string>
+    <string name="bookshelf_tool_select">多选</string>
+    <string name="bookshelf_tool_view">视图</string>
+    <string name="bookshelf_add_to_library">添加到书库</string>
+    <string name="bookshelf_move_earlier">前移一位</string>
+    <string name="bookshelf_move_later">后移一位</string>
+    <string name="bookshelf_order_reset">重置顺序</string>
+    <string name="bookshelf_order_reset_message">此书架中的书籍将按书库的排序设置显示。如果使用 Hoshi 同步，此更改也会应用到其他设备。</string>
+    <string name="bookshelf_order_changed">书架已更新，请按最新顺序重试。</string>
+    <string name="bookshelf_home_search">搜索书籍和书架</string>
+    <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
+    <string name="search_close">关闭搜索</string>
+    <string name="bookshelf_search_retry">试试其他书名、作者或书架名。</string>
+    <string name="bookshelf_home_shelf_empty">这个书架还没有书籍。</string>
+    <string name="bookshelf_delete_shelf_preserves_books">此书架里的书籍会留在书库中。</string>
     <string name="bookshelf_section_unshelved">未归类</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
-    <string name="bookshelf_selected_count_format">已选择 %1$d 本</string>
-    <string name="bookshelf_sort_books">排序书籍</string>
+    <string name="bookshelf_selected_count_format">已选 %1$d 本</string>
+    <string name="bookshelf_sort_books">排序</string>
     <string name="bookshelf_sorting_by">排序方式...</string>
-    <string name="bookshelf_sort_recent">最近</string>
-    <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">标题</string>
-    <string name="bookshelf_select_books">选择书籍</string>
-    <string name="bookshelf_move_selected_books">移动所选书籍</string>
+    <string name="bookshelf_sort_recent">最近阅读</string>
+    <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">标题</string>
+    <string name="bookshelf_sort_reverse">反转顺序</string>
+    <string name="bookshelf_select_all">全选</string>
+    <string name="bookshelf_deselect_all">取消全选</string>
+    <string name="bookshelf_back_to_actions">返回书籍操作</string>
+    <string name="bookshelf_finish_selection">结束选择</string>
+    <string name="bookshelf_marking_books">正在更新书籍…</string>
+    <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
+    <plurals name="bookshelf_bulk_mark_read_title">
+        <item quantity="one">将 %1$d 本书标记为已读？</item>
+        <item quantity="other">将 %1$d 本书标记为已读？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_mark_unread_title">
+        <item quantity="one">将 %1$d 本书标记为未读？</item>
+        <item quantity="other">将 %1$d 本书标记为未读？</item>
+    </plurals>
+    <string name="bookshelf_home_layout">书籍显示方式</string>
+    <string name="bookshelf_home_layout_grid">网格</string>
+    <string name="bookshelf_home_layout_list">列表</string>
+    <string name="bookshelf_home_layout_spines">书脊</string>
+    <string name="bookshelf_completed_shelf">已读书架</string>
     <string name="bookshelf_new_shelf">新建书架…</string>
     <string name="bookshelf_create_shelf">新建书架</string>
     <string name="bookshelf_create_and_move">创建并移动</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">无</string>
-    <string name="bookshelf_delete_selected_books">删除所选书籍</string>
-    <string name="bookshelf_manage_shelves">管理书架</string>
-    <string name="bookshelf_hide_collapsed_shelf_thumbnails">折叠时隐藏缩略图</string>
     <string name="bookshelf_covers">封面</string>
     <string name="bookshelf_cover_mode_show">显示</string>
     <string name="bookshelf_cover_mode_blur">模糊</string>
@@ -183,15 +223,28 @@
     <string name="bookshelf_mark_unread">标记未读</string>
     <string name="bookshelf_mark_unread_title_format">将“%1$s”标记为未读？</string>
     <string name="bookshelf_mark_unread_confirmation">这会重置阅读位置，并清空这本书的所有阅读统计。</string>
-    <string name="bookshelf_export_epub">导出 EPUB</string>
     <string name="bookshelf_reading_shelf">正在阅读书架</string>
-    <string name="bookshelf_reading_shelf_description">显示已经开始但尚未读完的书籍。</string>
     <string name="bookshelf_shelves">书架</string>
-    <string name="bookshelf_no_shelves">没有书架</string>
-    <string name="bookshelf_move_shelf_up">上移书架</string>
-    <string name="bookshelf_move_shelf_down">下移书架</string>
+    <string name="bookshelf_remove_series">移除系列</string>
+    <string name="bookshelf_remove_series_title">移除「%1$s」？</string>
+    <string name="bookshelf_remove_series_message">系列内的书将设为「无系列」。书籍、所在书架和手动设置的卷号都会保留。</string>
+    <string name="bookshelf_rename_series">重命名系列</string>
+    <string name="bookshelf_restore_series_name">恢复原名</string>
+    <string name="bookshelf_series_shelf">系列书架</string>
+    <string name="bookshelf_section_series">系列</string>
+    <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
+    <string name="bookshelf_series_edit">编辑系列</string>
+    <string name="bookshelf_set_series">设置系列</string>
+    <string name="bookshelf_series_search_or_create">搜索或新建系列</string>
+    <string name="bookshelf_series_create_format">新建「%1$s」</string>
+    <string name="bookshelf_series_auto_recognize">自动识别系列</string>
+    <string name="bookshelf_series_none">无系列</string>
+    <string name="bookshelf_series_edit_volume">编辑卷号</string>
+    <string name="bookshelf_series_name">系列名称</string>
+    <string name="bookshelf_series_volume">卷号</string>
+    <string name="bookshelf_series_automatic">使用自动值</string>
+    <string name="bookshelf_series_inferred">自动值：%1$s</string>
     <string name="bookshelf_rename_shelf">重命名书架</string>
-    <string name="bookshelf_save_shelf_name">保存书架名称</string>
     <string name="bookshelf_delete_shelf">删除书架</string>
     <string name="bookshelf_shelf_name_exists">已存在同名书架。</string>
     <string name="bookshelf_create_shelf_failed">无法创建书架，请重试。</string>
@@ -199,12 +252,18 @@
     <string name="bookshelf_add_shelf">添加书架</string>
     <string name="bookshelf_empty_title">没有书籍</string>
     <string name="bookshelf_empty_message">使用 + 按钮导入 EPUB 开始阅读。</string>
-    <string name="bookshelf_selected">已选择</string>
-    <string name="bookshelf_not_selected">未选择</string>
     <string name="bookshelf_read">已读</string>
+    <plurals name="bookshelf_card_book_count">
+        <item quantity="one">%1$d 本书</item>
+        <item quantity="other">%1$d 本书</item>
+    </plurals>
     <plurals name="bookshelf_bulk_delete_title">
         <item quantity="one">删除 %1$d 本书？</item>
         <item quantity="other">删除 %1$d 本书？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_delete_local">
+        <item quantity="one">删除 %1$d 个本地副本</item>
+        <item quantity="other">删除 %1$d 个本地副本</item>
     </plurals>
     <plurals name="bookshelf_created_shelf_and_moved_books">
         <item quantity="one">已创建“%1$s”并移动 %2$d 本书。</item>
@@ -352,6 +411,8 @@
     <string name="reader_jump_back">返回上一个跳转位置</string>
     <string name="reader_jump_forward">返回后一个跳转位置</string>
     <string name="reader_menu">阅读器菜单</string>
+    <string name="reader_contents_book_progress">全书 · %1$s</string>
+    <string name="reader_contents_chapter_progress">本章 · %1$s</string>
     <string name="reader_go_to">内容</string>
     <string name="reader_search" comment="Reader Contents panel tab label, distinct from dictionary search placeholder.">搜索</string>
     <string name="reader_search_in_book">在书中搜索</string>
@@ -385,8 +446,8 @@
     <string name="reader_statistics_session">本次</string>
     <string name="reader_statistics_today" comment="Reader statistics section title, intentionally matching dashboard today label.">今天</string>
     <string name="reader_statistics_all_time">全部</string>
-    <string name="reader_statistics_time_to_finish_book">读完本书还需：</string>
-    <string name="reader_statistics_time_to_finish_chapter">读完本章还需：</string>
+    <string name="reader_statistics_time_to_finish_book">全书剩余时间</string>
+    <string name="reader_statistics_time_to_finish_chapter">本章剩余时间</string>
     <string name="reader_statistics_characters_read">已读字符：</string>
     <string name="reader_statistics_words_read">已读单词：</string>
     <string name="reader_statistics_reading_speed">阅读速度：</string>
@@ -450,7 +511,6 @@
     <string name="reader_appearance_continuous">连续</string>
     <string name="reader_appearance_two_page_landscape">双页视图</string>
     <string name="reader_appearance_two_page_landscape_description">横屏时并排显示两页（仅横排文字）</string>
-    <string name="reader_appearance_chapter_swipe_distance">章节滑动距离</string>
     <string name="reader_appearance_page_swipe_threshold">翻页滑动阈值</string>
     <string name="reader_appearance_page_swipe_threshold_value">%1$d px</string>
     <string name="reader_appearance_page_swipe_disabled" comment="分页阅读器的滑动阈值状态；有意与其他关闭标签使用相同文案。">关闭</string>
@@ -477,6 +537,7 @@
     <string name="reader_appearance_info_position_right" comment="Reader info position option, intentionally matching other Right labels.">右侧</string>
     <string name="reader_appearance_always_show_progress">始终显示进度</string>
     <string name="reader_appearance_show_back_button">显示返回按钮</string>
+    <string name="reader_appearance_show_progress_scrubber">显示可拖拽进度条</string>
     <string name="reader_appearance_progress_position">进度位置</string>
     <string name="reader_appearance_progress_top">顶部</string>
     <string name="reader_appearance_progress_bottom">底部</string>
@@ -746,6 +807,8 @@
     <string name="audio_name" comment="Name label in audio source management.">名称</string>
     <string name="audio_url">URL</string>
     <string name="audio_yomitan_json_supported">支持 Yomitan JSON 音频来源</string>
+    <string name="audio_source_duplicate_url">已有来源使用此 URL。</string>
+    <string name="audio_source_add_failed">无法添加音频来源。</string>
     <string name="audio_auto_play_on_lookup">查词时自动播放</string>
     <string name="audio_background_audio">后台音频</string>
     <string name="audio_playback_interrupt">打断</string>
@@ -769,12 +832,9 @@
     <string name="audio_copying_android_db">正在复制 android.db</string>
     <string name="audio_validating_database">正在检查关联的数据库</string>
     <string name="audio_copied_size_format">%1$s / %2$s</string>
-    <string name="audio_move_source_up">上移来源</string>
-    <string name="audio_move_source_down">下移来源</string>
     <string name="audio_delete_source">删除来源</string>
     <string name="audio_local_source_order">本地数据库来源</string>
-    <string name="audio_move_local_source_up">上移本地音频来源</string>
-    <string name="audio_move_local_source_down">下移本地音频来源</string>
+    <string name="audio_source_order_save_failed">无法保存音频源顺序。</string>
     <string name="audio_local_source_save_failed">无法保存本地音频来源设置。</string>
     <string name="audio_local_database_read_failed">无法读取本地音频数据库。</string>
     <string name="audio_no_audio_found">未找到音频</string>
@@ -816,6 +876,15 @@
     <string name="anki_duplicate_scope_collection">全库</string>
     <string name="anki_duplicate_scope_deck" comment="Duplicate scope label, intentionally matching Anki deck selector label.">牌组</string>
     <string name="anki_duplicate_scope_deck_root">牌组根级</string>
+    <string name="anki_connect_title">AnkiConnect</string>
+    <string name="anki_queue_waiting">等待发送</string>
+    <string name="anki_queue_title">待发卡片</string>
+    <string name="anki_queue_empty">没有待发卡片</string>
+    <string name="anki_queue_send_now">立即发送</string>
+    <string name="anki_queue_remove">移除卡片</string>
+    <string name="anki_queue_remove_title">从队列中移除“%1$s”？</string>
+    <string name="anki_queue_paused">等待重新连接原 AnkiConnect 地址。</string>
+    <string name="anki_queue_unconfirmed">AnkiConnect 未确认卡片是否已添加。Hoshi 会重试。</string>
     <string name="anki_connect_address">地址</string>
     <string name="anki_connect_url">AnkiConnect URL</string>
     <string name="anki_connect_api_key">API 密钥（可选）</string>
@@ -829,9 +898,7 @@
     <string name="anki_connect_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">已连接</string>
     <string name="anki_connect_not_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">未连接</string>
     <string name="anki_connect_connecting">正在连接</string>
-    <string name="anki_connect_check_all_models">检查所有模板</string>
     <string name="anki_connect_force_sync">添加卡片后强制同步</string>
-    <string name="anki_connect_duplicate_scope">重复范围</string>
     <string name="anki_fetch_configure_failed">无法配置 Anki。</string>
     <string name="anki_fetch_api_unavailable">%1$s 不可用。请安装 %1$s 后重试。</string>
     <string name="anki_fetch_permission_denied">%1$s 数据库访问被拒绝。请授予权限后再获取牌组和笔记类型。</string>
@@ -903,8 +970,8 @@
     <string name="sasayaki_replay_cue">重播有声书句子</string>
     <string name="sasayaki_play_from_cue">从有声书句子播放</string>
     <string name="sasayaki_import_audiobook_failed">无法导入有声书。</string>
-    <string name="sasayaki_previous_cue">上一句</string>
-    <string name="sasayaki_next_cue">下一句</string>
+    <string name="sasayaki_previous_cue" comment="Move between audiobook subtitle cues.">上一句</string>
+    <string name="sasayaki_next_cue" comment="Move between audiobook subtitle cues.">下一句</string>
     <string name="sasayaki_copy_audiobook_to_storage">复制有声书到应用存储</string>
     <string name="sasayaki_copy_audiobook_to_storage_help">保留私有副本，而不是链接到所选外部媒体文件</string>
     <string name="sasayaki_delay">延迟</string>
@@ -944,7 +1011,7 @@
     <string name="sasayaki_dark_theme">深色主题</string>
     <string name="sasayaki_auto_scroll">自动翻页</string>
     <string name="sasayaki_image_hold">图片停留</string>
-    <string name="sasayaki_image_hold_help">有声书自动翻页遇到插图页时暂停。设为 0 秒可跳过图片停留。</string>
+    <string name="sasayaki_image_hold_help">自动翻页时在插图页停留。设为 0 秒可跳过停留。</string>
     <string name="sasayaki_image_hold_off" comment="Sasayaki image hold slider value for zero seconds; intentionally matches other off labels.">关闭</string>
     <string name="sasayaki_seconds_decimal_format">%1$.1f 秒</string>
     <string name="sasayaki_auto_pause_on_lookup">查词时自动暂停</string>
@@ -1058,6 +1125,7 @@
     <string name="display_settings_load_failed">无法加载显示与阅读设置，请重试。</string>
     <string name="display_settings_save_failed">无法保存设置，已保留原来的设置。</string>
     <string name="display_settings_auto_switch">跟随系统自动切换</string>
+    <string name="display_settings_paper_sample">字</string>
     <string name="display_settings_light_palette">浅色配色</string>
     <string name="display_settings_dark_palette">深色配色</string>
     <string name="display_settings_palette_dark_sepia">深色棕褐</string>
@@ -1191,6 +1259,10 @@
     <string name="tts_playback_rate">Hoshi 播放速度</string>
     <string name="tts_rate_value">%1$.2f×</string>
     <string name="tts_enabled">启用 TTS</string>
+    <string name="tts_previous_sentence" comment="Move between synthesized text sentences.">上一句</string>
+    <string name="tts_next_sentence" comment="Move between synthesized text sentences.">下一句</string>
+    <string name="tts_play">播放朗读</string>
+    <string name="tts_pause">暂停朗读</string>
     <string name="tts_title">TTS</string>
     <string name="tts_dictionary">文本替换规则</string>
     <string name="tts_add_word">添加替换</string>
@@ -1364,6 +1436,7 @@
     <string name="update_installer_blocked">Android 阻止了安装程序。请允许 Hoshi Reader 安装未知应用，然后再次点按“安装”。</string>
     <string name="diagnostics_load_failed">无法加载诊断信息。</string>
     <string name="diagnostics_share_failed">无法分享诊断信息。</string>
+    <string name="reader_image_load_failed">无法显示图片。</string>
     <string name="reader_image_share_failed">无法分享图片。</string>
     <string name="reader_image_copy_failed">无法复制图片。</string>
     <string name="bookshelf_update_failed">无法更新书库。</string>

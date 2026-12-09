@@ -30,6 +30,8 @@ import moe.antimony.hoshi.profiles.ProfileRepository
 interface AnkiSettingsRepository {
     val settings: Flow<AnkiSettings>
     val profileIds: Flow<String> get() = flowOf("default")
+    val profileSettings: Flow<AnkiProfileSettings>
+        get() = combine(profileIds, settings, ::AnkiProfileSettings)
     suspend fun update(transform: (AnkiSettings) -> AnkiSettings)
     suspend fun updateIfCurrent(profileId: String, transform: (AnkiSettings) -> AnkiSettings): Boolean {
         if (profileIds.first() != profileId) return false
@@ -40,6 +42,8 @@ interface AnkiSettingsRepository {
         update(transform)
     }
 }
+
+data class AnkiProfileSettings(val profileId: String, val settings: AnkiSettings)
 
 class DataStoreAnkiSettingsRepository(
     private val dataStore: DataStore<Preferences>,
@@ -53,14 +57,19 @@ class DataStoreAnkiSettingsRepository(
         ?.distinctUntilChanged()
         ?: flowOf("default")
 
-    override val settings: Flow<AnkiSettings> =
+    override val profileSettings: Flow<AnkiProfileSettings> =
         if (profileRepository == null) {
-            dataStore.data.map { preferences -> preferences.toAnkiSettings() }
+            dataStore.data.map { preferences -> AnkiProfileSettings("default", preferences.toAnkiSettings()) }
         } else {
             combine(dataStore.data, profileRepository.state, profileSettingsVersion) { preferences, _, _ ->
-                profileSettingsOrMigrate(preferences)
+                profileSettingsLock.withLock {
+                    val id = profileRepository.currentEffectiveProfileId
+                    AnkiProfileSettings(id, readProfileSettingsOrMigrate(preferences.toAnkiSettings(), id))
+                }
             }
         }
+
+    override val settings: Flow<AnkiSettings> = profileSettings.map { it.settings }
 
     override suspend fun update(transform: (AnkiSettings) -> AnkiSettings) {
         val targetProfileId = profileRepository?.state?.value?.effectiveProfile?.id
@@ -120,11 +129,6 @@ class DataStoreAnkiSettingsRepository(
     override suspend fun importEntries(entries: JsonObject) {
         PreferencesBackup.import(dataStore, entries)
     }
-
-    private suspend fun profileSettingsOrMigrate(preferences: Preferences): AnkiSettings =
-        profileSettingsLock.withLock {
-            readProfileSettingsOrMigrate(preferences.toAnkiSettings())
-        }
 
     private suspend fun readProfileSettingsOrMigrate(
         fallbackSettings: AnkiSettings,

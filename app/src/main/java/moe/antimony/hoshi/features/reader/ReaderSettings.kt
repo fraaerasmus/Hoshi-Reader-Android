@@ -115,7 +115,6 @@ data class ReaderSettings(
     val showStatisticsToggle: Boolean = false,
     val showReadingSpeed: Boolean = false,
     val showReadingTime: Boolean = false,
-    val chapterSwipeDistance: Int = 20,
     val pageSwipeThresholdPx: Int = ReaderPageSwipeThresholdDefaultPx,
     val horizontalPadding: Int = 5,
     val verticalPadding: Int = 0,
@@ -140,6 +139,7 @@ data class ReaderSettings(
     val infoPosition: ReaderInfoPosition = ReaderInfoPosition.Center,
     val sasayakiControlsCentered: Boolean = false,
     val sasayakiControlsScalePercent: Int = 100,
+    val showProgressScrubber: Boolean = true,
     val showReaderBackButton: Boolean = true,
     val popupWidth: Int = 500,
     val popupHeight: Int = 500,
@@ -246,23 +246,28 @@ data class ReaderSettings(
             } ?: (!eInkMode && theme == ReaderTheme.Custom),
         )
 
-    fun textColorCss(systemDark: Boolean): String {
-        displaySettings?.let { global ->
-            val resolved = resolveDisplaySettings(global, systemDark)
-            return resolved.textColor.toDisplayCssColor(
-                includeAlpha = !resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom,
-            )
-        }
+    internal fun textColor(systemDark: Boolean): Long {
+        displaySettings?.let { return resolveDisplaySettings(it, systemDark).textColor }
         if (eInkMode) {
-            return if (usesDarkInterface(systemDark)) "#fff" else "#000"
+            return if (usesDarkInterface(systemDark)) 0xFFFFFFFF else 0xFF000000
         }
         return when (theme) {
-            ReaderTheme.System -> if (systemDark) "#fff" else if (systemLightSepia) "#332A1B" else "#000"
-            ReaderTheme.Light -> "#000"
-            ReaderTheme.Dark -> "#fff"
-            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) "#F2E2C9" else "#332A1B"
-            ReaderTheme.Custom -> customTextColor.toReaderCssColor(includeAlpha = true)
+            ReaderTheme.System -> if (systemDark) 0xFFFFFFFF else if (systemLightSepia) 0xFF332A1B else 0xFF000000
+            ReaderTheme.Light -> 0xFF000000
+            ReaderTheme.Dark -> 0xFFFFFFFF
+            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) 0xFFF2E2C9 else 0xFF332A1B
+            ReaderTheme.Custom -> customTextColor
         }
+    }
+
+    fun textColorCss(systemDark: Boolean): String {
+        displaySettings?.let {
+            val resolved = resolveDisplaySettings(it, systemDark)
+            return resolved.textColor.toDisplayCssColor(!resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom)
+        }
+        val color = textColor(systemDark)
+        return if (!eInkMode && theme == ReaderTheme.Custom) color.toReaderCssColor(includeAlpha = true)
+            else color.toDisplayCssColor(includeAlpha = false)
     }
 }
 
@@ -483,7 +488,6 @@ class ReaderSettingsStore(context: Context) : ReaderSettingsLegacySource {
         showStatisticsToggle = preferences.getBoolean("readerShowStatisticsToggle", false),
         showReadingSpeed = preferences.getBoolean("readerShowReadingSpeed", false),
         showReadingTime = preferences.getBoolean("readerShowReadingTime", false),
-        chapterSwipeDistance = preferences.getInt("chapterSwipeDistance", 20).coerceIn(10, 60),
         pageSwipeThresholdPx = preferences.getInt(
             "pageSwipeThresholdPx",
             ReaderPageSwipeThresholdDefaultPx,
@@ -571,7 +575,6 @@ class ReaderSettingsStore(context: Context) : ReaderSettingsLegacySource {
             .putBoolean("readerShowStatisticsToggle", settings.showStatisticsToggle)
             .putBoolean("readerShowReadingSpeed", settings.showReadingSpeed)
             .putBoolean("readerShowReadingTime", settings.showReadingTime)
-            .putInt("chapterSwipeDistance", settings.chapterSwipeDistance)
             .putInt("pageSwipeThresholdPx", settings.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx())
             .putInt("layoutHorizontalPadding", settings.horizontalPadding)
             .putInt("layoutVerticalPadding", settings.verticalPadding)
@@ -791,7 +794,6 @@ class ReaderSettingsRepository(
             showStatisticsToggle = this[KEY_SHOW_STATISTICS_TOGGLE] ?: false,
             showReadingSpeed = this[KEY_SHOW_READING_SPEED] ?: false,
             showReadingTime = this[KEY_SHOW_READING_TIME] ?: false,
-            chapterSwipeDistance = (this[KEY_CHAPTER_SWIPE_DISTANCE] ?: 20).coerceIn(10, 60),
             pageSwipeThresholdPx = (
                 this[KEY_PAGE_SWIPE_THRESHOLD_PX] ?: ReaderPageSwipeThresholdDefaultPx
             ).coerceReaderPageSwipeThresholdPx(),
@@ -820,6 +822,7 @@ class ReaderSettingsRepository(
             infoPosition = ReaderInfoPosition.fromStorage(this[KEY_INFO_POSITION]),
             sasayakiControlsCentered = this[KEY_SASAYAKI_CONTROLS_CENTERED] ?: false,
             sasayakiControlsScalePercent = (this[KEY_SASAYAKI_CONTROLS_SCALE_PERCENT] ?: 100).coerceIn(100, 200),
+            showProgressScrubber = this[KEY_SHOW_PROGRESS_SCRUBBER] ?: true,
             showReaderBackButton = this[KEY_SHOW_READER_BACK_BUTTON] ?: true,
             popupWidth = this[KEY_POPUP_WIDTH] ?: 500,
             popupHeight = this[KEY_POPUP_HEIGHT] ?: 500,
@@ -879,7 +882,6 @@ class ReaderSettingsRepository(
         this[KEY_SHOW_STATISTICS_TOGGLE] = settings.showStatisticsToggle
         this[KEY_SHOW_READING_SPEED] = settings.showReadingSpeed
         this[KEY_SHOW_READING_TIME] = settings.showReadingTime
-        this[KEY_CHAPTER_SWIPE_DISTANCE] = settings.chapterSwipeDistance
         this[KEY_PAGE_SWIPE_THRESHOLD_PX] = settings.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx()
         this[KEY_HORIZONTAL_PADDING] = settings.horizontalPadding
         this[KEY_VERTICAL_PADDING] = settings.verticalPadding
@@ -905,6 +907,7 @@ class ReaderSettingsRepository(
         this[KEY_INFO_POSITION] = settings.infoPosition.rawValue
         this[KEY_SASAYAKI_CONTROLS_CENTERED] = settings.sasayakiControlsCentered
         this[KEY_SASAYAKI_CONTROLS_SCALE_PERCENT] = settings.sasayakiControlsScalePercent
+        this[KEY_SHOW_PROGRESS_SCRUBBER] = settings.showProgressScrubber
         this[KEY_SHOW_READER_BACK_BUTTON] = settings.showReaderBackButton
         this[KEY_POPUP_WIDTH] = settings.popupWidth
         this[KEY_POPUP_HEIGHT] = settings.popupHeight
@@ -1027,7 +1030,6 @@ class ReaderSettingsRepository(
         private val KEY_SHOW_STATISTICS_TOGGLE = booleanPreferencesKey("readerShowStatisticsToggle")
         private val KEY_SHOW_READING_SPEED = booleanPreferencesKey("readerShowReadingSpeed")
         private val KEY_SHOW_READING_TIME = booleanPreferencesKey("readerShowReadingTime")
-        private val KEY_CHAPTER_SWIPE_DISTANCE = intPreferencesKey("chapterSwipeDistance")
         private val KEY_PAGE_SWIPE_THRESHOLD_PX = intPreferencesKey("pageSwipeThresholdPx")
         private val KEY_HORIZONTAL_PADDING = intPreferencesKey("layoutHorizontalPadding")
         private val KEY_VERTICAL_PADDING = intPreferencesKey("layoutVerticalPadding")
@@ -1053,6 +1055,7 @@ class ReaderSettingsRepository(
         private val KEY_INFO_POSITION = stringPreferencesKey("readerInfoPosition")
         private val KEY_SASAYAKI_CONTROLS_CENTERED = booleanPreferencesKey("sasayakiControlsCentered")
         private val KEY_SASAYAKI_CONTROLS_SCALE_PERCENT = intPreferencesKey("sasayakiControlsScalePercent")
+        private val KEY_SHOW_PROGRESS_SCRUBBER = booleanPreferencesKey("readerShowProgressScrubber")
         private val KEY_SHOW_READER_BACK_BUTTON = booleanPreferencesKey("readerShowBackButton")
         private val KEY_POPUP_WIDTH = intPreferencesKey("popupWidth")
         private val KEY_POPUP_HEIGHT = intPreferencesKey("popupHeight")
@@ -1213,7 +1216,6 @@ private data class ProfileReaderAppearanceSettings(
     val showStatisticsToggle: Boolean = false,
     val showReadingSpeed: Boolean = false,
     val showReadingTime: Boolean = false,
-    val chapterSwipeDistance: Int = 20,
     val pageSwipeThresholdPx: Int = ReaderPageSwipeThresholdDefaultPx,
     val horizontalPadding: Int = 5,
     val verticalPadding: Int = 0,
@@ -1238,6 +1240,7 @@ private data class ProfileReaderAppearanceSettings(
     val infoPosition: ReaderInfoPosition = ReaderInfoPosition.Center,
     val sasayakiControlsCentered: Boolean = false,
     val sasayakiControlsScalePercent: Int = 100,
+    val showProgressScrubber: Boolean = true,
     val showReaderBackButton: Boolean = true,
     val popupWidth: Int = 500,
     val popupHeight: Int = 500,
@@ -1280,7 +1283,6 @@ private fun ReaderSettings.toProfileAppearanceSettings(): ProfileReaderAppearanc
         showStatisticsToggle = showStatisticsToggle,
         showReadingSpeed = showReadingSpeed,
         showReadingTime = showReadingTime,
-        chapterSwipeDistance = chapterSwipeDistance,
         pageSwipeThresholdPx = pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx(),
         horizontalPadding = horizontalPadding,
         verticalPadding = verticalPadding,
@@ -1305,6 +1307,7 @@ private fun ReaderSettings.toProfileAppearanceSettings(): ProfileReaderAppearanc
         infoPosition = infoPosition,
         sasayakiControlsCentered = sasayakiControlsCentered,
         sasayakiControlsScalePercent = sasayakiControlsScalePercent,
+        showProgressScrubber = showProgressScrubber,
         showReaderBackButton = showReaderBackButton,
         popupWidth = popupWidth,
         popupHeight = popupHeight,
@@ -1349,7 +1352,6 @@ private fun ReaderSettings.withProfileAppearance(appearance: ProfileReaderAppear
         showStatisticsToggle = appearance.showStatisticsToggle,
         showReadingSpeed = appearance.showReadingSpeed,
         showReadingTime = appearance.showReadingTime,
-        chapterSwipeDistance = appearance.chapterSwipeDistance.coerceIn(10, 60),
         pageSwipeThresholdPx = appearance.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx(),
         horizontalPadding = appearance.horizontalPadding,
         verticalPadding = appearance.verticalPadding,
@@ -1374,6 +1376,7 @@ private fun ReaderSettings.withProfileAppearance(appearance: ProfileReaderAppear
         infoPosition = appearance.infoPosition,
         sasayakiControlsCentered = appearance.sasayakiControlsCentered,
         sasayakiControlsScalePercent = appearance.sasayakiControlsScalePercent.coerceIn(100, 200),
+        showProgressScrubber = appearance.showProgressScrubber,
         showReaderBackButton = appearance.showReaderBackButton,
         popupWidth = appearance.popupWidth,
         popupHeight = appearance.popupHeight,

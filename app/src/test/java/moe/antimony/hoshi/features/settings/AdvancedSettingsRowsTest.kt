@@ -15,7 +15,6 @@ class AdvancedSettingsRowsTest {
             listOf(
                 listOf(R.string.advanced_audio, R.string.tts_title, R.string.advanced_sasayaki_audiobooks, R.string.gestures_title),
                 listOf(R.string.sync_title, R.string.kosync_title),
-                listOf(R.string.anki_connect_use),
                 listOf(R.string.settings_book_cover_wallpaper),
                 listOf(R.string.settings_backup),
             ),
@@ -23,14 +22,12 @@ class AdvancedSettingsRowsTest {
         )
 
         val syncRow = sections.flatMap { it.rows }.single { it.destination == AdvancedDestination.Syncing }
-        val ankiConnectRow = sections.flatMap { it.rows }.single { it.destination == AdvancedDestination.AnkiConnect }
         val backupRow = sections.flatMap { it.rows }.single { it.destination == AdvancedDestination.Backup }
         val wallpaperRow = sections.flatMap { it.rows }.single {
             it.destination == AdvancedDestination.BookCoverWallpaper
         }
 
         assertEquals(AdvancedSettingsIcon.Cloud, syncRow.icon)
-        assertEquals(AdvancedSettingsIcon.AnkiConnect, ankiConnectRow.icon)
         assertEquals(AdvancedSettingsIcon.ExternalDrive, backupRow.icon)
         assertEquals(AdvancedSettingsIcon.Wallpaper, wallpaperRow.icon)
         assertFalse(backupRow.icon == AdvancedSettingsIcon.Cloud)

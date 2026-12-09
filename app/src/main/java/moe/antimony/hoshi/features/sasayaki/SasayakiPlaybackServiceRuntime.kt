@@ -7,12 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import moe.antimony.hoshi.ui.appLanguageContext
 import androidx.annotation.OptIn
-import androidx.core.content.IntentCompat
-import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -92,7 +89,7 @@ internal data class SasayakiPlaybackRuntimeLoadRequest(
 internal interface SasayakiPlaybackRuntime {
     fun load(
         request: SasayakiPlaybackRuntimeLoadRequest,
-        getCurrentChapterIndex: () -> Int,
+        getCurrentChapterIndex: () -> Int?,
         onCue: (SasayakiMatch, Boolean, SasayakiCueRevealSource) -> Unit,
         onClearCue: () -> Unit,
     ): SasayakiPlaybackControllerContract
@@ -120,7 +117,7 @@ internal class SasayakiPlaybackServiceRuntime @Inject constructor(
     private var artworkRequest = 0L
     private var artworkSourceJob: Job? = null
     private val artwork = ReadingMediaArtwork(appScope, artworkRepository::load, ::updateMediaMetadata)
-    private var activeController: SasayakiPlaybackControllerContract? = null
+    private var activeController: SasayakiPlaybackController? = null
     private var foregroundPlaybackRequested = false
     private val readerAttachment = SasayakiReaderAttachment()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -190,7 +187,7 @@ internal class SasayakiPlaybackServiceRuntime @Inject constructor(
 
     override fun load(
         request: SasayakiPlaybackRuntimeLoadRequest,
-        getCurrentChapterIndex: () -> Int,
+        getCurrentChapterIndex: () -> Int?,
         onCue: (SasayakiMatch, Boolean, SasayakiCueRevealSource) -> Unit,
         onClearCue: () -> Unit,
     ): SasayakiPlaybackControllerContract {
@@ -378,8 +375,12 @@ internal class SasayakiPlaybackServiceRuntime @Inject constructor(
 
     fun release() {
         setForegroundPlaybackRequested(false)
-        releaseActiveController()
-        readerAttachment.detach()
+        // A paused service can be destroyed while the same Reader still holds its controller.
+        if (readerAttachment.isAttached) {
+            activeController?.onPlaybackServiceStopped()
+        } else {
+            releaseActiveController()
+        }
         releasePlaybackServiceConnection()
         session?.release()
         session = null
@@ -406,8 +407,9 @@ internal class SasayakiPlaybackServiceRuntime @Inject constructor(
     }
 
     internal fun releasePlaybackServiceConnection() {
-        playbackServiceConnection?.let(MediaController::releaseFuture)
+        val connection = playbackServiceConnection
         playbackServiceConnection = null
+        connection?.let(MediaController::releaseFuture)
     }
 
     private fun setForegroundPlaybackRequested(requested: Boolean) {
@@ -418,6 +420,7 @@ internal class SasayakiPlaybackServiceRuntime @Inject constructor(
         val serviceConnection = ensurePlaybackServiceConnection()
         serviceConnection.addListener(
             {
+                if (playbackServiceConnection !== serviceConnection) return@addListener
                 runCatching { Futures.getDone(serviceConnection) }.getOrNull() ?: return@addListener
                 onReady()
             },
@@ -488,9 +491,7 @@ private class SasayakiPlaybackServiceSessionCallback(
             .add(Player.COMMAND_SEEK_BACK)
             .add(Player.COMMAND_SEEK_FORWARD)
             .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             .add(Player.COMMAND_SEEK_TO_NEXT)
-            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
             .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
             .add(Player.COMMAND_GET_TIMELINE)
             .add(Player.COMMAND_GET_METADATA)
@@ -520,36 +521,6 @@ private class SasayakiPlaybackServiceSessionCallback(
         }
         return super.onCustomCommand(session, controller, customCommand, args)
     }
-
-    // A single-item player doesn't advertise SEEK_TO_NEXT/PREVIOUS, so the default
-    // routing drops headset next/previous keys. Intercept the transport keys here
-    // (before that gate) and reuse the skip callbacks, which honor Skip Action.
-    override fun onMediaButtonEvent(
-        session: MediaSession,
-        controllerInfo: MediaSession.ControllerInfo,
-        intent: Intent,
-    ): Boolean {
-        val keyEvent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-            ?: return false
-        val isDown = keyEvent.action == KeyEvent.ACTION_DOWN
-        return when (keyEvent.keyCode) {
-            KeyEvent.KEYCODE_MEDIA_NEXT,
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-            -> {
-                if (isDown) runtime.nextFromSession()
-                true
-            }
-
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-            KeyEvent.KEYCODE_MEDIA_REWIND,
-            -> {
-                if (isDown) runtime.previousFromSession()
-                true
-            }
-
-            else -> false
-        }
-    }
 }
 
 @OptIn(UnstableApi::class)
@@ -560,53 +531,34 @@ private class SasayakiServiceSessionPlayer(
     private val onSkipToPrevious: () -> Unit,
     private val onSkipToNext: () -> Unit,
     private val onSeekTo: (Long) -> Unit,
-) : ForwardingPlayer(player) {
-    override fun play() {
-        onPlay()
+) : ForwardingSimpleBasePlayer(player) {
+    override fun getState(): State {
+        val state = super.getState()
+        // The audiobook can skip within its single Media3 item.
+        val commands = state.availableCommands.buildUpon()
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .build()
+        return state.buildUpon().setAvailableCommands(commands).build()
     }
 
-    override fun pause() {
-        onPause()
-    }
-
-    override fun setPlayWhenReady(playWhenReady: Boolean) {
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         if (playWhenReady) {
-            play()
+            onPlay()
         } else {
-            pause()
+            onPause()
         }
+        return Futures.immediateVoidFuture()
     }
 
-    override fun seekBack() {
-        onSkipToPrevious()
-    }
-
-    override fun seekForward() {
-        onSkipToNext()
-    }
-
-    override fun seekToPrevious() {
-        onSkipToPrevious()
-    }
-
-    override fun seekToPreviousMediaItem() {
-        onSkipToPrevious()
-    }
-
-    override fun seekToNext() {
-        onSkipToNext()
-    }
-
-    override fun seekToNextMediaItem() {
-        onSkipToNext()
-    }
-
-    override fun seekTo(positionMs: Long) {
-        onSeekTo(positionMs)
-    }
-
-    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        onSeekTo(positionMs)
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_TO_PREVIOUS -> onSkipToPrevious()
+            Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_TO_NEXT -> onSkipToNext()
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_MEDIA_ITEM -> onSeekTo(positionMs)
+            else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+        }
+        return Futures.immediateVoidFuture()
     }
 }
 

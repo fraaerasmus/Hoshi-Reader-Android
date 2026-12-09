@@ -1,6 +1,7 @@
 package moe.antimony.hoshi
 
 import moe.antimony.hoshi.features.display.DisplayAccentSource
+import moe.antimony.hoshi.features.reader.LocalReaderHardwareKeyHandler
 import moe.antimony.hoshi.features.reader.ReaderSettingsHostError
 import moe.antimony.hoshi.features.reader.ReaderSettingsHostViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,7 +87,10 @@ class MainActivity : AppCompatActivity() {
             val nativeReady = nativeThemeReady(loadedReaderSettings?.displaySettings, systemDark)
             val darkTheme = loadedReaderSettings?.usesDarkInterface(systemDark) ?: systemDark
             val useDarkSystemBarIcons = loadedReaderSettings?.usesDarkSystemBarIcons(systemDark) ?: !systemDark
-            CompositionLocalProvider(LocalHoshiUiDependencies provides uiDependencies) {
+            CompositionLocalProvider(
+                LocalHoshiUiDependencies provides uiDependencies,
+                LocalReaderHardwareKeyHandler provides ::handleReaderHardwareKey,
+            ) {
                 HoshiReaderTheme(
                     systemDarkTheme = systemDark,
                     darkTheme = darkTheme,
@@ -133,11 +137,14 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (readerKeyEventHandler?.invoke(event) == true) {
+        if (handleReaderHardwareKey(event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
     }
+
+    private fun handleReaderHardwareKey(event: KeyEvent): Boolean =
+        readerKeyEventHandler?.invoke(event) == true
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         // Like dispatchKeyEvent, runs before the WebView so reader hover survives a split-screen
