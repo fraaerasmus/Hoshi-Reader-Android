@@ -12,6 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -29,6 +32,10 @@ class SyncSettingsRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val hasTtuLogin: suspend () -> Boolean = { false },
 ) {
+    // Process-local only. No account identifiers or credentials belong in the shelf.
+    private val listingRevision = MutableStateFlow(0L)
+    internal val remoteBooksRevision = listingRevision.asStateFlow()
+
     val settings: Flow<SyncSettings> = dataStore.data
         .onStart {
             dataStore.edit { preferences ->
@@ -38,10 +45,14 @@ class SyncSettingsRepository(
         .map { preferences -> preferences.toSyncSettings() }
 
     suspend fun update(transform: (SyncSettings) -> SyncSettings) {
+        var sourceChanged = false
         dataStore.edit { preferences ->
             val current = preferences.toSyncSettings()
-            preferences.writeSyncSettings(transform(current))
+            val next = transform(current)
+            sourceChanged = current.enabled != next.enabled || current.provider != next.provider
+            preferences.writeSyncSettings(next)
         }
+        if (sourceChanged) listingRevision.update { it + 1 }
     }
 
     suspend fun exportEntries(): JsonObject = PreferencesBackup.export(dataStore)
@@ -51,7 +62,11 @@ class SyncSettingsRepository(
     }
 
     suspend fun clearGoogleDriveCache() = withContext(ioDispatcher) {
-        drive.clearCache()
+        try {
+            drive.clearCache()
+        } finally {
+            listingRevision.update { it + 1 }
+        }
     }
 
     private fun Preferences.toSyncSettings(): SyncSettings =
@@ -60,7 +75,6 @@ class SyncSettingsRepository(
             provider = SyncProvider.entries.firstOrNull { it.rawValue == this[KEY_PROVIDER] } ?: SyncProvider.Gdrive,
             mode = SyncMode.fromRawValue(this[KEY_MODE]),
             autoSyncEnabled = this[KEY_AUTO_SYNC_ENABLED] ?: false,
-            authProvider = SyncAuthProvider.DeviceCode,
             uploadBooks = this[KEY_UPLOAD_BOOKS] ?: true,
             transferConcurrency = (this[KEY_TRANSFER_CONCURRENCY] ?: SyncSettings.DefaultTransferConcurrency).coerceIn(1, 8),
         )
@@ -70,7 +84,6 @@ class SyncSettingsRepository(
         this[KEY_PROVIDER] = settings.provider.rawValue
         this[KEY_MODE] = settings.mode.rawValue
         this[KEY_AUTO_SYNC_ENABLED] = settings.autoSyncEnabled
-        this[KEY_AUTH_PROVIDER] = settings.authProvider.name
         this[KEY_UPLOAD_BOOKS] = settings.uploadBooks
         this[KEY_TRANSFER_CONCURRENCY] = settings.transferConcurrency.coerceIn(1, 8)
     }
@@ -82,7 +95,6 @@ class SyncSettingsRepository(
         private val KEY_ENABLED = booleanPreferencesKey("syncEnabled")
         private val KEY_MODE = stringPreferencesKey("syncMode")
         private val KEY_AUTO_SYNC_ENABLED = booleanPreferencesKey("autoSyncEnabled")
-        private val KEY_AUTH_PROVIDER = stringPreferencesKey("syncAuthProvider")
         private val KEY_TRANSFER_CONCURRENCY = intPreferencesKey("transferConcurrency")
         private val KEY_UPLOAD_BOOKS = booleanPreferencesKey("uploadBooks")
     }

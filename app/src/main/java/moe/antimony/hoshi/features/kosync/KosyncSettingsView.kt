@@ -1,23 +1,15 @@
 package moe.antimony.hoshi.features.kosync
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +26,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.features.settings.collectAsLoadedSettings
@@ -150,29 +147,23 @@ fun KosyncSettingsView(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
+            contentPadding = SettingsPagePadding,
         ) {
             item {
-                KosyncCard {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                        headlineContent = { Text(stringResource(R.string.action_enable)) },
-                        supportingContent = { Text(stringResource(R.string.kosync_description)) },
-                        trailingContent = {
-                            Switch(
-                                checked = settings.enabled,
-                                onCheckedChange = { save(settings.copy(enabled = it)) },
-                            )
-                        },
+                SettingsGroup {
+                    SettingsSwitchRow(
+                        label = stringResource(R.string.action_enable),
+                        supportingText = stringResource(R.string.kosync_description),
+                        checked = settings.enabled,
+                        onCheckedChange = { save(settings.copy(enabled = it)) },
                     )
                 }
             }
             if (settings.enabled) {
                 item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    KosyncCard {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                    SettingsGroup {
+                        SettingsItem(
                             headlineContent = { Text(stringResource(R.string.kosync_section_account)) },
                             supportingContent = {
                                 val noneLabel = stringResource(R.string.none)
@@ -194,9 +185,7 @@ fun KosyncSettingsView(
                                 }
                             },
                         )
-                        HorizontalDivider()
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                        SettingsItem(
                             headlineContent = { Text(stringResource(R.string.anki_connect_connection)) },
                             supportingContent = {
                                 Text(connectionMessage ?: stringResource(R.string.sync_status_not_connected))
@@ -220,46 +209,22 @@ fun KosyncSettingsView(
                     }
                 }
                 item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    KosyncCard {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                            headlineContent = { Text(stringResource(R.string.sync_auto_sync)) },
-                            supportingContent = { Text(stringResource(R.string.kosync_auto_sync_description)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = settings.autoSyncEnabled,
-                                    onCheckedChange = { save(settings.copy(autoSyncEnabled = it)) },
-                                )
-                            },
+                    SettingsGroup {
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.sync_auto_sync),
+                            supportingText = stringResource(R.string.kosync_auto_sync_description),
+                            checked = settings.autoSyncEnabled,
+                            onCheckedChange = { save(settings.copy(autoSyncEnabled = it)) },
                         )
-                        HorizontalDivider()
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                            headlineContent = { Text(stringResource(R.string.kosync_push)) },
-                            supportingContent = { Text(stringResource(R.string.kosync_push_description)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = settings.pushEnabled,
-                                    onCheckedChange = { save(settings.copy(pushEnabled = it)) },
-                                )
-                            },
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.kosync_push),
+                            supportingText = stringResource(R.string.kosync_push_description),
+                            checked = settings.pushEnabled,
+                            onCheckedChange = { save(settings.copy(pushEnabled = it)) },
                         )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun KosyncCard(content: @Composable () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column { content() }
     }
 }

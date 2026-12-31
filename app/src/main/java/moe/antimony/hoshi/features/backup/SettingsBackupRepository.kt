@@ -68,7 +68,6 @@ class SettingsBackupRepository @Inject constructor(
     private val dictionarySettingsRepository: DictionarySettingsRepository,
     private val audioSettingsRepository: AudioSettingsRepository,
     private val sasayakiSettingsRepository: SasayakiSettingsRepository,
-    private val ankiBackupStore: PreferenceBackupStore,
     private val bookshelfSettingsRepository: BookshelfSettingsRepository,
     private val syncSettingsRepository: SyncSettingsRepository,
     private val kosyncSettingsRepository: KosyncSettingsRepository,
@@ -115,7 +114,6 @@ class SettingsBackupRepository @Inject constructor(
         val dictionary = dictionarySettingsRepository.exportEntries()
         val audio = audioSettingsRepository.exportEntries()
         val sasayaki = sasayakiSettingsRepository.exportEntries()
-        val anki = ankiBackupStore.exportEntries()
         val bookshelf = bookshelfSettingsRepository.exportEntries()
         val sync = syncSettingsRepository.exportEntries()
         val kosync = kosyncSettingsRepository.exportEntries()
@@ -137,7 +135,6 @@ class SettingsBackupRepository @Inject constructor(
                     put(STORE_DICTIONARY, dictionary)
                     put(STORE_AUDIO, audio)
                     put(STORE_SASAYAKI, sasayaki)
-                    put(STORE_ANKI, anki)
                     put(STORE_BOOKSHELF, bookshelf)
                     put(STORE_SYNC, sync)
                     put(STORE_KOSYNC, kosync)
@@ -166,7 +163,6 @@ class SettingsBackupRepository @Inject constructor(
         stores.store(STORE_DICTIONARY)?.let { dictionarySettingsRepository.importEntries(it) }
         stores.store(STORE_AUDIO)?.let { audioSettingsRepository.importEntries(it) }
         stores.store(STORE_SASAYAKI)?.let { sasayakiSettingsRepository.importEntries(it) }
-        stores.store(STORE_ANKI)?.let { ankiBackupStore.importEntries(it) }
         stores.store(STORE_BOOKSHELF)?.let { bookshelfSettingsRepository.importEntries(it) }
         stores.store(STORE_SYNC)?.let { syncSettingsRepository.importEntries(it) }
         stores.store(STORE_KOSYNC)?.let { kosyncSettingsRepository.importEntries(it) }
@@ -205,7 +201,6 @@ class SettingsBackupRepository @Inject constructor(
         const val STORE_DICTIONARY = "dictionary"
         const val STORE_AUDIO = "audio"
         const val STORE_SASAYAKI = "sasayaki"
-        const val STORE_ANKI = "anki"
         const val STORE_BOOKSHELF = "bookshelf"
         const val STORE_SYNC = "sync"
         const val STORE_KOSYNC = "kosync"

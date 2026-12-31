@@ -247,8 +247,7 @@ class LookupPopupHtmlTest {
         )
         val html = LookupPopupHtml.renderIframeDocument(
             ankiSettings = AnkiPopupSettings(
-                isConfigured = true,
-                formats = listOf(AnkiPopupFormat("format-a", AnkiFormatIcon.CircleSmall, true)),
+                formats = listOf(AnkiPopupFormat("format-a", AnkiFormatIcon.CircleSmall, true, glossaryFallbackNeedsAudio = true)),
                 isBackendAvailable = true,
                 useAnkiConnect = true,
                 disableShowNotes = true,
@@ -260,7 +259,7 @@ class LookupPopupHtmlTest {
         )
 
         assertTrue(html.contains("window.useAnkiConnect = true;"))
-        assertTrue(html.contains("window.ankiFormats = [{\"id\":\"format-a\",\"icon\":\"circle-small\",\"isValid\":true}];"))
+        assertTrue(html.contains("window.ankiFormats = [{\"id\":\"format-a\",\"icon\":\"circle-small\",\"isValid\":true,\"glossaryFallbackNeedsAudio\":true}];"))
         assertTrue(html.contains("window.disableShowNotes = true;"))
         assertTrue(html.contains("showNotes: { postMessage:"))
         assertTrue(

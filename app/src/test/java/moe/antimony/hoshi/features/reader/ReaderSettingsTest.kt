@@ -135,7 +135,7 @@ class ReaderSettingsTest {
         assertFalse(settings.showReadingTime)
         assertTrue(settings.showProgress)
         assertFalse(settings.showChapterProgress)
-        assertEquals(72, settings.pageSwipeThresholdPx)
+        assertFalse(settings.disablePageSwipes)
         assertTrue(settings.popupSwipeToDismiss)
         assertEquals(30, settings.popupSwipeThreshold)
         assertFalse(settings.openLastReadBookOnLaunch)
@@ -168,14 +168,6 @@ class ReaderSettingsTest {
         assertEquals(ReaderInfoPosition.Right, ReaderInfoPosition.fromStorage("Right"))
         assertEquals(ReaderInfoPosition.Center, ReaderInfoPosition.fromStorage(null))
         assertEquals(ReaderInfoPosition.Center, ReaderInfoPosition.fromStorage("bogus"))
-    }
-
-    @Test
-    fun pageSwipeThresholdKeepsLegacyDefaultAndAllowsDisabledValue() {
-        assertEquals(0, (-1).coerceReaderPageSwipeThresholdPx())
-        assertEquals(0, 0.coerceReaderPageSwipeThresholdPx())
-        assertEquals(72, 72.coerceReaderPageSwipeThresholdPx())
-        assertEquals(360, 500.coerceReaderPageSwipeThresholdPx())
     }
 
     @Test
@@ -869,12 +861,20 @@ class ReaderSettingsTest {
 
     @Test
     fun paragraphUsesPaginatedColumnsAndUpstreamFragmentStyling() {
-        val css = ReaderContentStyles.styleTag(ReaderSettings(paragraphMode = true))
+        val paragraph = ReaderSettings(paragraphMode = true)
+        val css = ReaderContentStyles.styleTag(paragraph)
         assertTrue(css.contains("column-fill: auto !important"))
         assertTrue(css.contains("p.hoshi-paragraph"))
         assertTrue(css.contains(".hoshi-fragment + .hoshi-fragment"))
-        assertFalse(ReaderContentStyles.styleTag(ReaderSettings()).contains("p.hoshi-paragraph"))
-        assertFalse(ReaderContentStyles.styleTag(ReaderSettings(viewMode = ReaderViewMode.Continuous, paragraphMode = true)).contains("p.hoshi-paragraph"))
+        assertTrue(css.contains("align-content: center !important"))
+        assertTrue(css.contains("inline-size: fit-content !important"))
+        assertTrue(css.contains("margin-inline: auto !important"))
+        val startCss = ReaderContentStyles.styleTag(paragraph.copy(centerText = false))
+        assertTrue(startCss.contains("align-content: center !important"))
+        assertFalse(startCss.contains("inline-size: fit-content !important"))
+        assertFalse(startCss.contains("margin-inline: auto !important"))
+        assertFalse(ReaderContentStyles.styleTag(paragraph.copy(paragraphMode = false)).contains("p.hoshi-paragraph"))
+        assertFalse(ReaderContentStyles.styleTag(paragraph.copy(viewMode = ReaderViewMode.Continuous)).contains("p.hoshi-paragraph"))
     }
 
     @Test

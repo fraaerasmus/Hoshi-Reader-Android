@@ -1,14 +1,12 @@
 package moe.antimony.hoshi.features.sync
 
 import android.text.format.DateUtils
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsItem
 
 /** "Last sync" / "Last error" for one backend, shared by the ッツ and KOReader settings screens. */
 @Composable
@@ -21,10 +19,7 @@ internal fun SyncStatusListItem(status: SyncStatus) {
             stringResource(R.string.sync_last_sync_format, relativeTimeText(status.lastSyncAtMillis))
         else -> return
     }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(text, style = MaterialTheme.typography.bodySmall) },
-    )
+    SettingsItem(headlineContent = { Text(text, style = MaterialTheme.typography.bodySmall) })
 }
 
 /** "just now", "5 min. ago", "yesterday" … for a unix timestamp. */

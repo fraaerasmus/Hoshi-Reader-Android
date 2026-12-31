@@ -10,13 +10,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +32,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsSection
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.collectAsLoadedSettings
 import moe.antimony.hoshi.features.sync.SyncBackend
 import moe.antimony.hoshi.features.sync.SyncStatus
@@ -81,24 +82,19 @@ internal fun RemoteBackupSection(
         }
     }
 
-    Text(
-        text = stringResource(R.string.backup_server),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
-    BackupGroupCard {
-        ListItem(
-            colors = transparent(),
-            headlineContent = { Text(stringResource(R.string.action_enable)) },
-            supportingContent = { Text(stringResource(R.string.backup_server_description)) },
-            trailingContent = { Switch(checked = settings.enabled, onCheckedChange = { save(settings.copy(enabled = it)) }) },
+    SettingsSection(
+        title = stringResource(R.string.backup_server),
+        footer = stringResource(R.string.backup_settings_credentials_warning),
+    ) {
+        SettingsSwitchRow(
+            label = stringResource(R.string.action_enable),
+            supportingText = stringResource(R.string.backup_server_description),
+            checked = settings.enabled,
+            onCheckedChange = { save(settings.copy(enabled = it)) },
         )
         if (settings.enabled) {
-            HorizontalDivider()
             val noneLabel = stringResource(R.string.none)
-            ListItem(
-                colors = transparent(),
+            SettingsItem(
                 headlineContent = { Text(stringResource(R.string.backup_server_address)) },
                 supportingContent = {
                     Column {
@@ -110,62 +106,46 @@ internal fun RemoteBackupSection(
                     TextButton(onClick = { editingAccount = true }) { Text(stringResource(R.string.action_edit)) }
                 },
             )
-            HorizontalDivider()
-            ListItem(
-                colors = transparent(),
-                headlineContent = { Text(stringResource(R.string.backup_server_auto)) },
-                supportingContent = { Text(stringResource(R.string.backup_server_auto_help)) },
-                trailingContent = { Switch(checked = settings.autoBackup, onCheckedChange = { save(settings.copy(autoBackup = it)) }) },
+            SettingsSwitchRow(
+                label = stringResource(R.string.backup_server_auto),
+                supportingText = stringResource(R.string.backup_server_auto_help),
+                checked = settings.autoBackup,
+                onCheckedChange = { save(settings.copy(autoBackup = it)) },
             )
-            HorizontalDivider()
-            ListItem(
-                colors = transparent(),
-                headlineContent = { Text(stringResource(R.string.backup_server_book_state)) },
-                supportingContent = { Text(stringResource(R.string.backup_server_book_state_help)) },
-                trailingContent = { Switch(checked = settings.backupBookState, onCheckedChange = { save(settings.copy(backupBookState = it)) }) },
+            SettingsSwitchRow(
+                label = stringResource(R.string.backup_server_book_state),
+                supportingText = stringResource(R.string.backup_server_book_state_help),
+                checked = settings.backupBookState,
+                onCheckedChange = { save(settings.copy(backupBookState = it)) },
             )
-            HorizontalDivider()
-            ListItem(
-                colors = transparent(),
+            SettingsActionRow(
+                label = stringResource(R.string.backup_server_backup_now),
                 leadingContent = { Icon(Icons.Rounded.Upload, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.backup_server_backup_now)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = enabled && settings.isConfigured) {
-                        run(BackupOperation.Uploading) {
-                            val result = manager.backupAll(force = true)
-                            resultFormat.format(if (result.settingsUploaded) uploadedLabel else unchangedLabel, result.booksUploaded)
-                        }
-                    },
-            )
-            HorizontalDivider()
-            ListItem(
-                colors = transparent(),
+                enabled = enabled && settings.isConfigured,
+            ) {
+                run(BackupOperation.Uploading) {
+                    val result = manager.backupAll(force = true)
+                    resultFormat.format(if (result.settingsUploaded) uploadedLabel else unchangedLabel, result.booksUploaded)
+                }
+            }
+            SettingsActionRow(
+                label = stringResource(R.string.backup_server_restore),
                 leadingContent = { Icon(Icons.Rounded.Download, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.backup_server_restore)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = enabled && settings.isConfigured) {
-                        onOperation(BackupOperation.Downloading)
-                        scope.launch {
-                            val index = runCatching { manager.listIndex() }
-                            onOperation(null)
-                            index.fold(
-                                onSuccess = { restoreIndex = it },
-                                onFailure = { onMessage(failedFormat.format(it.toSyncErrorText().resolve(resources))) },
-                            )
-                        }
-                    },
-            )
+                enabled = enabled && settings.isConfigured,
+            ) {
+                onOperation(BackupOperation.Downloading)
+                scope.launch {
+                    val index = runCatching { manager.listIndex() }
+                    onOperation(null)
+                    index.fold(
+                        onSuccess = { restoreIndex = it },
+                        onFailure = { onMessage(failedFormat.format(it.toSyncErrorText().resolve(resources))) },
+                    )
+                }
+            }
             SyncStatusListItem(status)
         }
     }
-    Text(
-        text = stringResource(R.string.backup_settings_credentials_warning),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 
     if (editingAccount) {
         var serverInput by remember { mutableStateOf(settings.serverUrl) }

@@ -80,8 +80,8 @@ android {
         applicationId = "moe.antimony.hoshi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10500
-        versionName = "1.5.0"
+        versionCode = 10600
+        versionName = "1.6.0"
         releaseVersionCode?.let { versionCode = it }
         releaseVersionName?.let { versionName = it }
         buildConfigField("String", "BUILD_COMMIT_SHA", "\"$buildCommitSha\"")
@@ -162,6 +162,8 @@ android {
                 "\"https://api.github.com/repos/HuangAntimony/Hoshi-Reader-Android/releases/latest\"",
             )
             ndk {
+                // Each release APK targets one ABI. CI publishes ARM builds, and debug also supports x86_64.
+                //noinspection ChromeOsAbiSupport
                 abiFilters += listOf(releaseAbi)
             }
             if (isReleaseSigningConfigured) {
@@ -191,6 +193,9 @@ android {
         // gate; this CI never ran it before. Keep that behavior (benign pre-existing
         // res warnings shouldn't block the build).
         checkReleaseBuilds = false
+        warningsAsErrors = true
+        // External releases should trigger a planned upgrade, not break a previously green build.
+        informational += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
     }
     externalNativeBuild {
         cmake {
@@ -247,13 +252,13 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.serialization.protobuf)
-    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    implementation(variantOf(libs.jna) { artifactType("aar") })
     ksp(libs.androidx.hilt.compiler)
     ksp(libs.google.dagger.hilt.android.compiler)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testRuntimeOnly("net.java.dev.jna:jna:${libs.versions.jna.get()}@jar")
+    testRuntimeOnly(variantOf(libs.jna) { artifactType("jar") })
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -72,8 +70,10 @@ internal fun ReaderSasayakiPlaybackRow(
     onHoldEnd: () -> Unit,
     doubleTapEnabled: Boolean,
     onRestartSentence: () -> Unit = {},
+    skipSeconds: Int? = null,
 ) {
     if (!controls.visible) return
+    val skipIcons = readerSkipIcons(skipSeconds)
     val onLongClick = onHoldStart.takeIf { holdEnabled }
     // Only the empty area: the play button already toggles on a single tap.
     val onDoubleClick = onTogglePlayback.takeIf { doubleTapEnabled }
@@ -124,7 +124,7 @@ internal fun ReaderSasayakiPlaybackRow(
             ReaderSasayakiPlaybackButton(
                 controls = controls,
                 colors = colors,
-                icon = Icons.Rounded.FastRewind,
+                icon = skipIcons.previous,
                 contentDescription = stringResource(R.string.sasayaki_rewind),
                 onClick = onSkipBackward,
                 holdRepeat = true,
@@ -145,7 +145,7 @@ internal fun ReaderSasayakiPlaybackRow(
             ReaderSasayakiPlaybackButton(
                 controls = controls,
                 colors = colors,
-                icon = Icons.Rounded.FastForward,
+                icon = skipIcons.next,
                 contentDescription = stringResource(R.string.sasayaki_fast_forward),
                 onClick = onSkipForward,
                 holdRepeat = true,

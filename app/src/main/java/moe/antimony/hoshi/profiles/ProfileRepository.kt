@@ -27,7 +27,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 
 @Singleton
 class ProfileRepository internal constructor(
-    private val filesDir: File,
+    filesDir: File,
     private val json: Json = defaultJson(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -51,9 +51,6 @@ class ProfileRepository internal constructor(
 
     val currentEffectiveProfileId: String
         get() = state.value.effectiveProfile.id
-
-    val currentEffectiveContentLanguageProfile: ContentLanguageProfile
-        get() = state.value.effectiveContentLanguageProfile
 
     val profilesDirectory: File
         get() = profilesDir
@@ -227,11 +224,11 @@ class ProfileRepository internal constructor(
                     }
                 }
             }
-            val legacyConfig = restoredDictionariesDir.resolve(LegacyDictionaryConfigFileName)
-            if (legacyConfig.isFile) {
+            val rootConfig = restoredDictionariesDir.resolve(DictionaryBackupConfigFileName)
+            if (rootConfig.isFile) {
                 val defaultProfileDir = safeProfileDir(destinationProfilesDir, DefaultProfileId)
                 defaultProfileDir.mkdirs()
-                legacyConfig.copyTo(defaultProfileDir.resolve(DictionaryConfigFileName), overwrite = true)
+                rootConfig.copyTo(defaultProfileDir.resolve(DictionaryConfigFileName), overwrite = true)
             }
             payloadDir.deleteRecursively()
         }
@@ -317,19 +314,7 @@ class ProfileRepository internal constructor(
         if (!indexFile.isFile || existing != initialized) {
             writeIndex(initialized)
         }
-        migrateLegacyDictionaryConfig(initialized.defaultProfileId)
         return initialized
-    }
-
-    private fun migrateLegacyDictionaryConfig(defaultProfileId: String) {
-        val legacyConfig = filesDir.resolve("Dictionaries").resolve(LegacyDictionaryConfigFileName)
-        val profileConfig = profileDataFile(defaultProfileId, DictionaryConfigFileName)
-        if (!legacyConfig.isFile || profileConfig.isFile) return
-        profileConfig.parentFile?.mkdirs()
-        if (!legacyConfig.renameTo(profileConfig)) {
-            legacyConfig.copyTo(profileConfig, overwrite = false)
-            legacyConfig.delete()
-        }
     }
 
     private fun requireProfileLocked(profileId: String): HoshiProfile =
@@ -460,7 +445,7 @@ class ProfileRepository internal constructor(
         private const val BACKUP_KEY_FILES = "files"
         private const val ProfilesDirectoryName = "Profiles"
         private const val IndexFileName = "profiles.json"
-        private const val LegacyDictionaryConfigFileName = "config.json"
+        const val DictionaryBackupConfigFileName = "config.json"
         private const val DictionaryConfigFileName = "dictionary_config.json"
         private const val DictionarySettingsFileName = "dictionary_settings.json"
         private const val AnkiConfigFileName = "anki_config.json"

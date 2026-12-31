@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,8 +47,6 @@ internal class StatisticsViewModel internal constructor(
         readerSettingsRepository: ReaderSettingsRepository,
         dateProvider: StatisticsDateProvider,
         @DefaultDispatcher calculationDispatcher: CoroutineDispatcher,
-        statisticsStore: moe.antimony.hoshi.epub.BookStatisticsStore,
-        syncStorage: moe.antimony.hoshi.features.sync.SyncStorage,
     ) : this(
         repository = repository,
         settings = settingsRepository.settings,
@@ -55,23 +55,17 @@ internal class StatisticsViewModel internal constructor(
         dateProvider = dateProvider,
         calculationDispatcher = calculationDispatcher,
         coroutineScope = null,
-    ) {
-        val syncReload = SyncReloadScheduler(scope, { syncStorage.applyReaderState != null }, ::reload)
-        scope.launch {
-            combine(statisticsStore.changes, syncStorage.booksChanged, resetMinutes) { _, _, _ -> Unit }
-                .collect { syncReload.schedule() }
-        }
-    }
+    )
 
     private val scope: CoroutineScope
         get() = coroutineScope ?: viewModelScope
 
-    private val snapshot = MutableStateFlow(StatisticsSnapshot(days = emptyList(), availableYears = emptyList()))
+    private val snapshot = MutableStateFlow<StatisticsSnapshot?>(null)
     private val selection = MutableStateFlow(StatisticsSelectionState(today = dateProvider.currentDate(0)))
     private val isLoading = MutableStateFlow(true)
     private val _uiState = MutableStateFlow(
         buildStatisticsUiState(
-            snapshot = snapshot.value,
+            loadedSnapshot = snapshot.value,
             settings = StatisticsTargetSettings(),
             selection = selection.value,
             isLoading = true,
@@ -81,6 +75,9 @@ internal class StatisticsViewModel internal constructor(
     private var reloadJob: Job? = null
     private var reloadGeneration = 0
     private var observationJob: Job? = null
+    private var resumed = false
+    private var loadedVersion: SnapshotVersion? = null
+    private val scheduledRefresh = SyncReloadScheduler(scope, { !resumed }, ::refreshIfNeeded)
     private val loadError = MutableStateFlow<UiText?>(null)
 
     init {
@@ -91,16 +88,41 @@ internal class StatisticsViewModel internal constructor(
         observationJob = scope.launch {
             try {
                 coroutineScope {
-                    launch { resetMinutes.collect { refreshCalendar(it) } }
+                    launch {
+                        combine(repository.changes.revisions, resetMinutes) { _, minutes -> minutes }
+                            .collect { minutes ->
+                                val first = selection.value.resetMinutes == null
+                                refreshCalendar(minutes)
+                                if (resumed) {
+                                    if (first) refreshIfNeeded()
+                                    else if (loadedVersion != currentVersion()) scheduledRefresh.schedule()
+                                }
+                            }
+                    }
                     val confirmedSelection = selection.filter { it.resetMinutes != null }
+                    // combine processes updates sequentially. Keep only the previous dashboard
+                    // and invalidate its prepared pages when any input to the totals changes.
+                    var lastSnapshot: StatisticsSnapshot? = null
+                    var lastLocale: Locale? = null
+                    var lastState: StatisticsUiState? = null
                     combine(snapshot, settings, confirmedSelection, isLoading) { snapshot, settings, selection, isLoading ->
                         withContext(calculationDispatcher) {
+                            val locale = Locale.getDefault()
+                            val previous = lastState?.takeIf {
+                                snapshot === lastSnapshot && selection.today == it.today.date &&
+                                    settings == it.settings.values && locale == lastLocale
+                            }
                             buildStatisticsUiState(
-                                snapshot = snapshot,
+                                loadedSnapshot = snapshot,
                                 settings = settings,
                                 selection = selection,
                                 isLoading = isLoading,
-                            )
+                                previous = previous,
+                            ).also {
+                                lastState = it
+                                lastSnapshot = snapshot
+                                lastLocale = locale
+                            }
                         }
                     }.combine(loadError) { state, error -> state.copy(loadError = error) }.collect { state ->
                         _uiState.value = state
@@ -124,11 +146,37 @@ internal class StatisticsViewModel internal constructor(
         _uiState.update { it.copy(loadError = null) }
     }
 
+    private data class SnapshotVersion(val data: StatisticsChanges.Revision, val resetMinutes: Int, val zone: ZoneId)
+
+    private fun currentVersion(): SnapshotVersion? = selection.value.resetMinutes?.let {
+        SnapshotVersion(repository.changes.current, it, dateProvider.zoneId)
+    }
+
+    fun onResume() {
+        resumed = true
+        refreshCalendar()
+        if (observationJob?.isActive != true) observeSettings()
+        refreshIfNeeded()
+    }
+
+    fun onPause() {
+        resumed = false
+        scheduledRefresh.cancel()
+    }
+
+    private fun refreshIfNeeded() {
+        if (!resumed || reloadJob?.isActive == true) return
+        val version = currentVersion() ?: return
+        if (version != loadedVersion || snapshot.value?.skippedCorruptBookIds?.isNotEmpty() == true) reload()
+    }
+
     fun reload() {
+        scheduledRefresh.cancel()
         dismissLoadError()
         refreshCalendar()
         if (observationJob?.isActive != true) observeSettings()
         val generation = ++reloadGeneration
+        val version = currentVersion()
         reloadJob?.cancel()
         reloadJob = scope.launch {
             isLoading.value = true
@@ -136,11 +184,15 @@ internal class StatisticsViewModel internal constructor(
                 val loaded = repository.loadSnapshot()
                 if (generation == reloadGeneration) {
                     snapshot.value = loaded
+                    loadedVersion = version
+                    // A write during a read must not be acknowledged by the older snapshot.
+                    if (resumed && version != currentVersion()) scheduledRefresh.schedule()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (generation == reloadGeneration) {
+                    loadedVersion = null
                     showLoadError(UiText.Resource(R.string.statistics_operation_failed).withErrorDetails(error))
                 }
             } finally {
@@ -234,63 +286,64 @@ private data class StatisticsSelectionState(
 )
 
 private fun buildStatisticsUiState(
-    snapshot: StatisticsSnapshot,
+    loadedSnapshot: StatisticsSnapshot?,
     settings: StatisticsTargetSettings,
     selection: StatisticsSelectionState,
     isLoading: Boolean,
+    previous: StatisticsUiState? = null,
 ): StatisticsUiState {
+    val snapshot = loadedSnapshot ?: StatisticsSnapshot(days = emptyList(), availableYears = emptyList())
     val today = selection.today
-    val daysByDate = snapshot.days.associateBy { it.date }
     val rangeMode = selection.rangeMode
     val activity = snapshot.days.filter { it.isActiveReadingDay() && !it.date.isAfter(today) }
     val firstDate = activity.minOfOrNull { it.date } ?: today
     val earliestPeriod = selectedStatisticsRange(rangeMode, firstDate, today, firstDate).start
     val anchor = minOf(selection.referenceDate ?: today, today).coerceAtLeast(earliestPeriod)
-    val selectedRange = selectedStatisticsRange(rangeMode, anchor, today, firstDate)
     val pageCount = statisticsPeriodPageCount(rangeMode, firstDate, today)
     val selectedPage = (pageCount - statisticsPeriodPageCount(rangeMode, anchor, today)).coerceIn(0, pageCount - 1)
-    val heatLevels = readingHeatLevels(activity)
-    val rangeDays = activity.filter { selectedRange.contains(it.date) }
-    val rangeSummary = overviewRangeSummary(snapshot.days, settings, rangeMode, anchor, today)
-    val trendPoints = trendPoints(rangeMode, selectedRange, rangeDays)
-    val selectedBucket = selection.selectedBucketKey?.let { statisticsTrendBucket(rangeMode, it) }
-        ?.takeIf { !it.end.isBefore(selectedRange.start) && !it.start.isAfter(selectedRange.end) && !it.start.isAfter(today) }
-    val detailDays = selectedBucket?.let { bucket -> rangeDays.filter { bucket.contains(it.date) } } ?: rangeDays
-    val distributionRows = distributionRows(detailDays)
+    val previousRange = previous?.currentRange?.takeIf { it.mode == rangeMode }
+    // Prepare the same data for the plot and its surrounding content, bounded to three pages.
+    val pages = (maxOf(0, selectedPage - 1)..minOf(pageCount - 1, selectedPage + 1)).associateWith { page ->
+        val pageAnchor = statisticsPeriodPageAnchor(rangeMode, page, pageCount, today)
+        val range = selectedStatisticsRange(rangeMode, pageAnchor, today, firstDate)
+        val bucket = selection.selectedBucketKey?.takeIf { page == selectedPage }
+            ?.let { statisticsTrendBucket(rangeMode, it) }
+            ?.takeIf { !it.end.isBefore(range.start) && !it.start.isAfter(range.end) && !it.start.isAfter(today) }
+        val prepared = previousRange?.chartPages?.get(page)
+        if (prepared != null && prepared.range == range && prepared.selectedBucket == bucket) {
+            return@associateWith prepared
+        }
+        val days = activity.filter { range.contains(it.date) }
+        val summary = overviewRangeSummary(activity, settings, rangeMode, pageAnchor, today)
+        val detailDays = bucket?.let { selected -> days.filter { selected.contains(it.date) } } ?: days
+        StatisticsChartPage(
+            range = range,
+            points = trendPoints(rangeMode, range, days),
+            averageSeconds = summary.averageReadingSecondsPerBucket,
+            summary = if (bucket == null) summary else aggregateRange(detailDays, settings),
+            selectedBucket = bucket,
+            distributionRows = distributionRows(detailDays),
+        )
+    }
     return StatisticsUiState(
+        hasSnapshot = loadedSnapshot != null,
         isLoading = isLoading,
-        today = todaySummary(daysByDate, today, settings),
+        today = previous?.today ?: todaySummary(snapshot.days.associateBy { it.date }, today, settings),
         settings = StatisticsTargetSettingsUi(
             values = settings.coerceStatisticsTargetSettings(),
             isEditorVisible = selection.isTargetEditorVisible,
             error = selection.targetError,
         ),
-        heatmap = StatisticsHeatmapUi(
-            windowRange = StatisticsDateRange(statisticsStartOfWeek(firstDate), today),
-            days = activity.map { StatisticsHeatmapDayUi(it.date, heatLevels[it.date] ?: 0) },
-        ),
-        currentRange = CurrentRangeStatisticsUi(
-            mode = rangeMode,
-            range = selectedRange,
-            pageCount = pageCount,
-            selectedPage = selectedPage,
-            chartPages = (maxOf(0, selectedPage - 1)..minOf(pageCount - 1, selectedPage + 1)).associateWith { page ->
-                val pageAnchor = statisticsPeriodPageAnchor(rangeMode, page, pageCount, today)
-                val pageRange = selectedStatisticsRange(rangeMode, pageAnchor, today, firstDate)
-                StatisticsChartPage(
-                    points = trendPoints(rangeMode, pageRange, activity.filter { pageRange.contains(it.date) }),
-                    averageSeconds = overviewRangeSummary(activity, settings, rangeMode, pageAnchor, today).averageReadingSecondsPerBucket,
-                )
-            },
-            summary = if (selectedBucket != null) aggregateRange(detailDays, settings) else rangeSummary,
-            selectedBucket = selectedBucket,
-            trendAverageSeconds = rangeSummary.averageReadingSecondsPerBucket,
-            periodChangePercent = rangeSummary.averageReadingTimeChangePercent,
-            trendPoints = trendPoints,
-            distributionRows = distributionRows,
-        ),
-        history = statisticsHistorySummary(snapshot.days, today, settings),
-        emptyState = StatisticsEmptyState(
+        heatmap = previous?.heatmap ?: run {
+            val heatLevels = readingHeatLevels(activity)
+            StatisticsHeatmapUi(
+                windowRange = StatisticsDateRange(statisticsStartOfWeek(firstDate), today),
+                days = activity.map { StatisticsHeatmapDayUi(it.date, heatLevels[it.date] ?: 0) },
+            )
+        },
+        currentRange = CurrentRangeStatisticsUi(rangeMode, pageCount, selectedPage, pages),
+        history = previous?.history ?: statisticsHistorySummary(snapshot.days, today, settings),
+        emptyState = previous?.emptyState ?: StatisticsEmptyState(
             hasAnyStatistics = snapshot.days.isNotEmpty(),
             hasPartialReadError = snapshot.skippedCorruptBookIds.isNotEmpty(),
             readError = snapshot.readErrors.takeIf { it.isNotEmpty() }?.let { errors ->

@@ -1,93 +1,56 @@
 # Changelog
 
 What's new and fixed in Hoshi Reader Android.
-Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
-This file mirrors upstream Hoshi Reader's release notes; changes this **Hoshi Custom**
-fork adds on top of upstream live in [FORK_CHANGELOG.md](FORK_CHANGELOG.md).
+Release notes for v1.4.0 and earlier are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-12-21
+
 ### Added
 
-- Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
-- Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
-- Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
-- Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
-- Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
-- Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
-- Set or edit completion dates for local books and cloud books with a known length, with a **Date unknown** option.
-- Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
-- Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
-- Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
+- Scroll through the entire book and select text across chapters in continuous mode ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185)).
+- Choose **Curl** or **Card** page turns in paginated mode, or turn animations off ([#91](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/91)).
+- Drag the progress bar to preview chapters and jump to a new reading position.
+- Turn off text centering in **Paragraph Mode**.
+- Swipe across book spines to preview covers, or browse your library in a grid or list.
+- Search your library by title, author, shelf or series.
+- Browse automatically grouped series and edit series names and volume numbers.
+- Drag books to reorder them on a shelf and sync the order across devices.
+- Select books across shelves and search results to move, delete or mark them as read or unread in bulk.
+- Set or edit the date you finished a book, or leave it unknown.
+- When marking a book as read, you can remove its EPUB from your device and Google Drive while keeping the cover and reading history.
+- Remove several local copies at once while keeping the books on Google Drive.
+- Use the volume keys to page through your library and search results.
+- Adjust the volume separately for each audiobook ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181)).
+- Create and test lookup links for other apps and choose which dictionary profile to use.
+- Create AnkiConnect cards offline and send them when you reconnect.
+- Search for Anki template placeholders, choose a definition style and show readings above kanji.
 
 ### Changed
 
-- Settings menus mark the current choice, with an inverted selection in E-ink mode.
-- Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
-- Use tabs to switch dictionary types and reading statistics ranges.
-- Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
-- Choose the top or bottom of the reader for progress that stays visible in focus mode.
-- With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
-- The reader’s larger Back and menu buttons sit farther above the bottom safe area and follow your paper and text colors, including custom palettes.
-- Progress and reading statistics use larger text while the reader controls are visible.
-- Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
-- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
-- With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
-- The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
-- Each tab in the reader’s Appearance panel now ends with its last setting.
-- Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
-- In **Settings → Advanced → TTS**, tap or swipe between the same tabs as in the reader, with the global TTS switch above them.
-- In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
-- Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
-- Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
-- See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
-- Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
-- Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
-- In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
-- Open AnkiConnect connection settings directly from **Settings → Anki**.
-- In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
-- Books with lots of furigana can open faster in vertical continuous reading on Android WebView 158 and later.
-- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
-- When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
-- Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
-- Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
-- Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
-- The **⋯** and **+** menus in Books use flat, more closely spaced shortcuts.
-- Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
-- **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
-- **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
-- The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
-- E-ink mode uses flat covers and outlined spine progress bars, and previews dragged shelves and books in their destination slots.
-- Long-press a book to see its full preview and action menu even when it’s partly offscreen, with both the angled cover and spine visible in **Spines** view.
-- Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
-- Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
-- Open **Add Source** at the top of Word audio to enter a name and URL, with a message if the URL is already in use.
-- The custom pronunciation list keeps a labeled **Add replacement** button after you add your first entry.
-- Outlined buttons in Settings and the book completion date dialog change shape when pressed.
+- Switch tabs without losing your place in **Settings**.
+- E-ink mode skips button animations and leaves the background undimmed behind dialogs.
+- **Disable Swipe Page Turns** replaces the swipe distance slider.
+- Search the book from any **Contents** tab and return to where you left off.
+- Swipe through illustrations in **Gallery** and keep your place after viewing one full screen.
+- **Dictionary** keeps your last 1,000 distinct searches, up from 100, and groups them by day.
+- Japanese lookups recognize older spellings like 思ふ and emphatic negatives like 聞きやしない.
+- Text-to-speech remembers your preferred source for each language and your voice and speed settings for each source.
+- **Statistics** shows today’s reading time and character count alongside your daily goal.
+- For books marked as read, tracking starts only when you turn it on manually.
+- If you upgrade directly from a version earlier than v1.3.3, you may need to reimport books and set up your preferences and Anki card formats again.
 
 ### Fixed
 
-- Open very large illustrations full screen from the page or gallery without crashing.
-- Standalone illustrations use the available width in vertical reading without inserting an extra blank page.
-- After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.
-- A continuous scroll gesture that returns to where it started no longer triggers a tap.
-- Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
-- The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
-- Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
-- Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
-- EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.
-- EPUB tables of contents omit furigana readings and their fallback parentheses from chapter titles.
-- Read-aloud skips EPUB 2 contents pages even when the book’s metadata starts with extra whitespace.
-- Reimporting a TTU book can recover a local copy left incomplete by an earlier import.
-- Android sync preserves completion dates recorded on other devices.
-- Hoshi Drive downloads restore your reading position in the corresponding chapter.
-- After an EPUB is removed and reimported on another device, Android opens the replacement even if it missed the removal.
-- The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
-- About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.
-- With **Split into short clauses** enabled, text-to-speech also splits at ellipses and long dashes.
-- When a word has multiple pronunciations, local audio lookup prefers recordings that match the dictionary reading and still honors the priority of sources that list only spellings.
-- If Android stops audiobook playback in the background, you can resume in the open book with sentence underlining and automatic page turns working again.
-- Transcription can start on M4B audiobooks with a damaged first audio frame, keeping subtitles in sync with the narration. ([#183](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/183))
+- Retrying a failed EPUB import no longer reports success when the book is still missing.
+- Books downloaded from Google Drive now reopen in the correct chapter.
+- Opening a very large illustration full screen no longer crashes the app.
+- In **Paragraph Mode**, tapping a blank area closes the dictionary popup without advancing the page.
+- Local word audio now favors recordings that match the dictionary reading.
+- Bluetooth headset and car controls now follow your audiobook **Skip Action** setting ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186)).
+- Audiobook transcription no longer skips opening lines when the narrator repeats them later.
+- Transcription can now start on M4B audiobooks with damaged audio at the very beginning ([#183](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/183)).
 
 ## [v1.5.0] - 2026-11-10
 
@@ -131,137 +94,3 @@ fork adds on top of upstream live in [FORK_CHANGELOG.md](FORK_CHANGELOG.md).
 - Keep lookup buttons visible and audio menus inside the popup.
 - Recognize more Japanese inflections and keep names with middle dots intact in lookups.
 - Avoid repeated error messages when automatic update checks fail.
-
-## [v1.4.0] - 2026-09-24
-
-### Added
-
-- Transcribe Japanese audiobooks on-device, with downloadable models, performance presets, pause/resume and subtitle matching while reading.
-- Import multiline subtitles and export partial or complete matches as SRT.
-- Configure lookup frequency sorting per profile.
-- Preserve furigana in highlights; select an exact highlight to recolor or remove it.
-- Choose global light/dark palettes, custom reading colors, interface accents and app-wide E-ink optimization.
-- Archive deleted-book statistics, restore them on reimport and edit daily records.
-- Browse calendar and all-time statistics with comparisons, averages and goal history.
-- Use Anki tag placeholders such as `{document-title}` and `{expression}`.
-- Long-press a lookup audio button to choose a recording for playback and Anki.
-- Tap source text above Dictionary or shared lookup results while retaining sentence context for Anki.
-- Choose Off, Dimmed, Toggle or Hidden furigana display.
-- Show, blur or hide book covers, and optionally hide collapsed-shelf thumbnails.
-- Add dictionary categories, category-aware Anki fields, Kanji lookup, stroke-order fonts and more complete pitch accents.
-- Download Japanese reader fonts with family, variant and weight choices.
-- Navigate popup terms with volume keys and open lookups through `hoshi://search?text=...` links.
-- Explain when AnkiDroid can be used directly without AnkiConnect.
-
-### Changed
-
-- Keep display settings global across profiles and use consistent theme colors and clearer E-ink selections throughout the app.
-- Simplify Statistics around daily goals, reading time, heatmaps and period charts; move its settings into the always-visible Stats tab.
-- Clearing Dictionary search now opens the keyboard while preserving results and history.
-- Use JapanesePod101, LanguagePod101 and Jisho as independently configurable default word-audio sources.
-- Always export dictionary images to Anki as media files and translate the selected-glossary fallback label into Chinese.
-- Make book search literal, show full sentence context, return up to 100 results and mark the selected result.
-- Align reader line spacing more closely with iOS and include surrounding Japanese punctuation in Sasayaki highlights.
-- Highlight the current audiobook chapter in Contents and apply Recent/Title sorting to Google Drive books.
-- Use low-memory dictionary imports for automatic updates.
-
-### Fixed
-
-- Keep Sasayaki paused while switching between lookup words and preserve Dictionary history across tab switches.
-- Prevent Unicode-equivalent AnkiDroid duplicates and restore duplicate-note search with AnkiDroid 2.25.
-- Continue dictionary import batches after errors and identify each failed file.
-- Show recoverable errors for unreadable books and restore Reader after a renderer crash.
-- Keep cached Google Drive books visible during temporary automatic-refresh failures.
-- Count Korean consistently in progress, search and subtitle matching while excluding furigana fallback text.
-- Confirm before resetting dictionary CSS and keep large lookup popups and compact labels usable.
-- Preserve text and images in unusually formatted EPUBs, including inline character images and their fallback text.
-- Restore iOS backup files despite filename variations and import long, non-Latin book titles.
-- Match subtitles immediately after SRT selection and fix transcription setup for some M4B and Ogg Opus audiobooks.
-- Open EPUBs that previously stayed on the loading screen and keep pitch accents aligned when entries wrap.
-
-## [v1.3.3] - 2026-08-13
-
-### Added
-
-- Center the current chapter when opening Contents or the Sasayaki chapter list.
-- Enable or disable individual local audio sources while preserving their order.
-- Import Ogg Opus audiobooks with metadata and chapters, and show audiobook duration before playback.
-- Adjust the paginated/VN swipe threshold, including disabling swipe page turns.
-- Create up to three Anki formats with independent icons, decks, fields, tags and duplicate states, with copy and confirmed-delete actions.
-- Find existing Anki notes from per-format lookup buttons.
-- Add precise cloze fields, numeric pitch graphs and advanced glossary mapping options.
-
-### Changed
-
-- Increase the default popup size to 500 × 500 dp and maximum configurable height to 1000 dp.
-- Align Lapis, Kiku and Senren field presets with iOS.
-
-### Fixed
-
-- Import supported files with `#` or `?` in their names.
-- Keep reduced-motion popup scrolling within the visible screen area.
-- Restore Contents and fragment jumps for EPUBs with nested navigation documents.
-- Prevent staggered multi-touch taps from turning pages.
-- Support large book IDs in Google Drive sync and TTU backups.
-- Keep lookup available on Sasayaki-highlighted VN text.
-
-## [v1.3.2] - 2026-08-04
-
-### Added
-
-- Create a shelf while moving selected books.
-- Add a reader image gallery and chapter-based progress in Reader and Statistics.
-- Configure the daily statistics reset time and pause tracking while sheets or fullscreen images are open.
-- Publish the current cover to the lock screen, a PNG file or supported iReader screen savers, with Fit, Fill and Stretch modes.
-
-### Changed
-
-- Expand Sasayaki delay to ±4 seconds and playback speed to 0.5–3×.
-- Rename Go to as Contents, order its tabs as Chapters/Highlights/Gallery/Search, and remove overscroll deformation.
-
-### Fixed
-
-- Preserve progress and lookup offsets around numeric HTML entities.
-- Refresh manual bookshelf sync in place and improve repeated cover scrolling.
-- Remember Contents and Sasayaki tabs during the reader session.
-- Keep VN lookups and Anki sentences complete across screen boundaries.
-- Prevent exported Anki media from overwriting different files.
-- Preserve dictionary order when merging inflected lookup results.
-- Avoid incorrect statistics when Sasayaki jumps to the previous chapter with image holds enabled.
-
-## [v1.3.1] - 2026-07-11
-
-### Added
-
-- Configure Reader's top safe area height.
-
-### Changed
-
-- Improve lookup ranking and normalization of iteration marks, full-width numbers and emphatic text.
-- Raise daily goal limits to 200,000 characters and 12 hours.
-
-### Fixed
-
-- Keep Statistics visible after enabling it and refresh book covers when changing date ranges.
-- Keep lookup highlights within the selected word near ruby.
-- Prevent VN vertical text from jumping columns after ruby.
-- Keep long-pressed volume keys paging or seeking instead of changing system volume.
-
-## [v1.3.0] - 2026-07-01
-
-### Added
-
-- Add full-library Statistics with habit summaries, calendar ranges, per-book totals, daily/weekly goals and an Advanced visibility switch.
-
-### Changed
-
-- Open Go to on Chapters, followed by Highlights and Search, and focus the search field when selected.
-
-### Fixed
-
-- Prefer exact expression-and-reading local audio matches.
-- Read M4B metadata when Android's metadata reader returns empty.
-- Improve VN media, highlights, vertical layout, punctuation and lookup alignment.
-- Respect vertical padding in VN and continuous modes.
-- Prevent lookup crashes on supplementary-plane kanji such as 𠮟.
-- Preserve Sasayaki image holds during fullscreen viewing and avoid repeated holds in continuous mode.

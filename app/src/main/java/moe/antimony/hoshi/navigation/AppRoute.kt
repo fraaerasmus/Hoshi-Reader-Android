@@ -88,4 +88,11 @@ enum class SettingsDetailSection {
     About,
     Dependencies,
     Acknowledgements,
+    Audio,
+    Sasayaki,
+    Gestures,
+    KoreaderSync,
+    Backup,
+    BookCoverWallpaper,
+    ExternalLookup,
 }

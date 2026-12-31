@@ -1,6 +1,10 @@
 package moe.antimony.hoshi.features.reader
 
 import android.content.Context
+import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import moe.antimony.hoshi.webview.SelectionLanguageAssets
 import moe.antimony.hoshi.content.ContentLanguageProfile
 
@@ -62,4 +66,13 @@ internal data class ReaderWebAssets(
             // The fork's other languages are space-delimited, like English.
             else -> "${languageAssets.languageJapaneseJs}\n${languageAssets.selectionEnglishJs}"
         }
+}
+
+internal fun WebView.installReaderPreparationScript(source: String): ScriptHandler? {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return null
+    return WebViewCompat.addDocumentStartJavaScript(this, source, setOf("https://appassets.androidplatform.net"))
+}
+
+internal fun ScriptHandler.removeReaderPreparationScript() {
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) remove()
 }

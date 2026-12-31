@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.features.dictionary.DictionarySettingsRepository
+import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -64,17 +65,28 @@ class SettingsBackupTest {
     fun dictionarySettingsRoundTripPreservesValues() = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + Job())
         try {
-            val source = DictionarySettingsRepository(dataStore(scope, "dictionary-source.preferences_pb"))
-            source.update { it.copy(maxResults = 42, customCSS = ".term { color: red; }") }
+            val sourceProfiles = ProfileRepository(tempFolder.newFolder("source-files"))
+            val source = DictionarySettingsRepository(
+                dataStore(scope, "dictionary-source.preferences_pb"), sourceProfiles,
+            )
+            source.update {
+                it.copy(maxResults = 42, customCSS = ".term { color: red; }", lowRamDictionaryImport = true)
+            }
 
             val exported = source.exportEntries()
+            val exportedProfiles = sourceProfiles.exportProfilesBackup()
 
-            val target = DictionarySettingsRepository(dataStore(scope, "dictionary-target.preferences_pb"))
+            val targetProfiles = ProfileRepository(tempFolder.newFolder("target-files"))
+            val target = DictionarySettingsRepository(
+                dataStore(scope, "dictionary-target.preferences_pb"), targetProfiles,
+            )
             target.importEntries(exported)
+            targetProfiles.importProfilesBackup(exportedProfiles)
 
             val restored = target.settings.first()
             assertEquals(42, restored.maxResults)
             assertEquals(".term { color: red; }", restored.customCSS)
+            assertEquals(true, restored.lowRamDictionaryImport)
         } finally {
             scope.cancel()
         }

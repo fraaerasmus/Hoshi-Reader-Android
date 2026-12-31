@@ -25,6 +25,32 @@ class DictionarySessionValidityTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
+    fun linkedProfileWithSameLanguageFollowsDictionaryChangesWithoutReplacingReaderSession() = runBlocking {
+        val root = temporary.newFolder()
+        val profiles = ProfileRepository(root, ioDispatcher = Dispatchers.Unconfined)
+        val second = profiles.createProfile("Other Japanese", "ja")
+        val storage = DictionaryStorageDataSource(root, profiles)
+        writeIndex(storage.typeDirectory(DictionaryType.Term).resolve("First"), "First")
+        storage.saveConfigFromStorage()
+        val bridge = SessionBridge()
+        val repository = repository(storage, bridge)
+        val readerStyles = repository.dictionaryStyles()
+        val linked = repository.ProfileLookup(second)
+        linked.use {
+            assertEquals(emptyMap<String, String>(), it.dictionaryStyles())
+            assertSame(readerStyles, repository.dictionaryStyles())
+            assertEquals(2, bridge.creates)
+            repository.importDictionary(archive("Imported").inputStream())
+            assertEquals(emptyMap<String, String>(), it.dictionaryStyles())
+            assertEquals(setOf("First", "Imported"), repository.dictionaryStyles().keys)
+            assertEquals(4, bridge.creates)
+        }
+        // Late resource callbacks must not reopen an already released native handle.
+        assertNull(linked.dictionaryMedia("First", "image.png"))
+        assertEquals(4, bridge.creates)
+    }
+
+    @Test
     fun sameLanguageProfileSwitchDuringRebuildDoesNotReuseThePreviousConfiguration() = runBlocking {
         val root = temporary.newFolder()
         val profiles = ProfileRepository(root, ioDispatcher = Dispatchers.Unconfined)
@@ -33,7 +59,7 @@ class DictionarySessionValidityTest {
         writeIndex(storage.typeDirectory(DictionaryType.Term).resolve("First"), "First")
         storage.saveConfigFromStorage()
         val bridge = SessionBridge()
-        val repository = repository(root, storage, profiles, bridge)
+        val repository = repository(storage, bridge)
         val rebuilding = CountDownLatch(1)
         val release = CountDownLatch(1)
         bridge.beforeRebuild = { session ->
@@ -82,7 +108,7 @@ class DictionarySessionValidityTest {
         bridge.beforeRebuild = { session ->
             if (session == 1L) runBlocking { profiles.activateGlobal(second.id) }
         }
-        val repository = repository(root, storage, profiles, bridge)
+        val repository = repository(storage, bridge)
 
         repository.ensureLookupQueryReady()
 
@@ -98,7 +124,7 @@ class DictionarySessionValidityTest {
         writeIndex(storage.typeDirectory(DictionaryType.Term).resolve("First"), "First")
         storage.saveConfigFromStorage()
         val bridge = SessionBridge()
-        val repository = repository(root, storage, profiles, bridge)
+        val repository = repository(storage, bridge)
         assertEquals(mapOf("First" to "session-1"), repository.dictionaryStyles())
         val failure = IOException("rebuild failed")
         bridge.beforeRebuild = { if (it == 2L) throw failure }
@@ -128,7 +154,7 @@ class DictionarySessionValidityTest {
                     return archive("Imported").inputStream()
                 }
             }
-            val repository = repository(root, storage, profiles, bridge, remote)
+            val repository = repository(storage, bridge, remote)
             val mutations = DictionaryMutationCoordinator()
             assertEquals(emptyMap<String, String>(), repository.dictionaryStyles())
 
@@ -170,7 +196,7 @@ class DictionarySessionValidityTest {
                 return archive("Imported").inputStream()
             }
         }
-        val repository = repository(root, storage, profiles, bridge, remote)
+        val repository = repository(storage, bridge, remote)
         val originalStyles = repository.dictionaryStyles()
         var changes = 0
         assertEquals(0, repository.importRecommendedDictionaries(
@@ -188,12 +214,10 @@ class DictionarySessionValidityTest {
     }
 
     private fun repository(
-        root: File,
         storage: DictionaryStorageDataSource,
-        profiles: ProfileRepository,
         bridge: SessionBridge,
         remote: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
-    ) = DictionaryRepository(root, storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge), remote, profiles)
+    ) = DictionaryRepository(storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge), remote)
 
     private fun recommendation(id: String) = RecommendedDictionary(id, id, DictionaryType.Term, "", downloadUrl = id)
 

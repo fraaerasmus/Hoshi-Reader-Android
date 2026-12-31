@@ -14,7 +14,6 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
-import moe.antimony.hoshi.epub.ReadingStatistics
 import moe.antimony.hoshi.epub.SasayakiMatch
 import moe.antimony.hoshi.features.dictionary.LookupPopupItem
 import moe.antimony.hoshi.features.dictionary.LookupPopupState
@@ -29,6 +28,30 @@ import org.junit.Test
 
 class ReaderWebViewStateHolderTest {
     @Test
+    fun fullscreenImagesReturnToContentsOrLeaveTheReadingPageInFocus() {
+        val holder = stateHolder()
+        val image = ReaderFullscreenImage("cover", ReaderWebResource("image/png", null, byteArrayOf(1)))
+        holder.openGoToFromMenu()
+        holder.selectGoToTab(ReaderGoToTab.Gallery)
+        holder.showFullscreenImage(image)
+        assertEquals(image, holder.fullscreenImage)
+        holder.dismissFullscreenImage()
+        assertNull(holder.fullscreenImage)
+        assertTrue(holder.showGoTo)
+        assertEquals(ReaderGoToTab.Gallery, holder.selectedGoToTab)
+        assertFalse(holder.focusMode)
+
+        holder.dismissGoTo()
+        holder.showReaderMenu()
+        holder.showFullscreenImage(image)
+        assertTrue(holder.focusMode)
+        assertFalse(holder.showReaderMenu)
+        holder.dismissFullscreenImage()
+        assertTrue(holder.focusMode)
+        assertFalse(holder.showGoTo)
+    }
+
+    @Test
     fun syncedBookmarkRestoresSamePositionWithoutAddingJumpHistory() {
         val holder = stateHolder(initialIndex = 2)
         holder.jumpToWithHistory(ReaderChapterPosition(3, 0.1))
@@ -41,6 +64,21 @@ class ReaderWebViewStateHolderTest {
         assertNull(holder.recordContinuousScrollProgress(ReaderChapterPosition(holder.readerPosition.loadPosition.index, 0.9), epoch))
         holder.markWebViewRestored()
         assertEquals(ReaderChapterPosition(3, 0.1), holder.readerPosition.displayedPosition)
+    }
+
+    @Test
+    fun ordinaryRestoreRepaintsOnlyAnUnchangedCueInTheInstalledChapter() {
+        val cue = PendingSasayakiCue(sasayakiProgressCue(80), true, SasayakiCueRevealSource.NaturalPlayback)
+        val next = cue.copy(cue = sasayakiProgressCue(120))
+        assertEquals(
+            """window.hoshiReader.highlightSasayakiCue("cue", false)""",
+            readerSasayakiRestoreHighlight(cue, null, 0),
+        )
+        assertEquals(readerSasayakiRestoreHighlight(cue, null, 0),
+            readerSasayakiRestoreHighlight(cue.copy(reveal = false), null, 0))
+        assertNull(readerSasayakiRestoreHighlight(null, null, 0))
+        assertNull(readerSasayakiRestoreHighlight(cue, next, 0))
+        assertNull(readerSasayakiRestoreHighlight(cue, null, 1))
     }
 
     @Test
@@ -429,30 +467,13 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
-    fun restoreLoadingUsesBehindChromeStaticSpinnerImmediatelyWhileRestoring() {
+    fun restorationStartsOnOpenAndRestartsWhenChangingChapters() {
         val holder = stateHolder(initialIndex = 2)
-
-        assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner,
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
-
+        assertTrue(holder.isWebViewRestoring)
         holder.markWebViewRestored()
-        assertNull(
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
-
+        assertFalse(holder.isWebViewRestoring)
         holder.goToNextChapter(lastIndex = 3)
-        assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner,
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
+        assertTrue(holder.isWebViewRestoring)
     }
 
     @Test
@@ -730,6 +751,24 @@ class ReaderWebViewStateHolderTest {
         }
         val continuous = ReaderSettings(viewMode = ReaderViewMode.Continuous, paragraphMode = true)
         assertEquals(continuous.readerContentReloadKey(), continuous.copy(eInkMode = true).readerContentReloadKey())
+    }
+
+    @Test
+    fun centeringReloadsOnlyPaginatedParagraphsAtTheDisplayedPosition() = runTest {
+        val settings = ReaderSettings(paragraphMode = true)
+        val holder = ReaderWebViewStateHolder(settings, ReaderChapterPosition(1, 0.1))
+        for (center in listOf(false, true)) {
+            holder.markWebViewRestored()
+            holder.recordDisplayedProgress(0.35)
+            val epoch = holder.webViewRestoreEpoch
+            holder.syncSettings(settings.copy(centerText = center))
+            assertEquals(ReaderChapterPosition(1, 0.35), holder.readerPosition.loadPosition)
+            assertEquals(epoch + 1, holder.webViewRestoreEpoch)
+            assertTrue(holder.isWebViewRestoring)
+        }
+        for (inactive in listOf(ReaderSettings(), settings.copy(viewMode = ReaderViewMode.Continuous))) {
+            assertEquals(inactive.readerContentReloadKey(), inactive.copy(centerText = false).readerContentReloadKey())
+        }
     }
 
     @Test
@@ -1210,11 +1249,11 @@ class ReaderWebViewStateHolderTest {
 
         assertEquals(ReaderGoToTab.Gallery, holder.selectedGoToTab)
 
-        holder.selectGoToTab(ReaderGoToTab.Search)
+        holder.selectGoToTab(ReaderGoToTab.Highlights)
         holder.dismissGoTo()
         holder.openGoToFromMenu()
 
-        assertEquals(ReaderGoToTab.Search, holder.selectedGoToTab)
+        assertEquals(ReaderGoToTab.Highlights, holder.selectedGoToTab)
     }
 
     @Test

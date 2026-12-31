@@ -32,6 +32,9 @@ and [android-ci.yml](../.github/workflows/android-ci.yml).
   declarations when checking their structure.
 - CI uses generated or tracked fixtures. Check availability before using optional
   local samples under ignored `testdata/`.
+- Local and CI lint treat warnings as errors. Dependency, build tool and target SDK
+  update notices remain informational so upstream releases cannot break unchanged
+  builds. Keep intentional exceptions local and explain the behavior they preserve.
 - If Kotlin/FIR lint reports a missing generated release Hilt source during a
   combined run, finish `./gradlew :app:assembleRelease` first, then run
   `./gradlew lint` separately. Hilt regeneration can invalidate lint's source snapshot.
@@ -90,6 +93,10 @@ versions, results, artifacts and checks left unrun in the current task.
   destruction on Main, including after repository I/O. Detach before destroying.
 - A visual-state callback means the DOM is ready to draw. Check the expected
   chapter or image in a bounded screenshot loop to confirm compositor paint.
+- On some E-ink devices, system screenshots have only 16 levels per color
+  channel. Choose representable marker colors for exact comparisons. For
+  dialogs, compare the composed background and check the window's effective
+  dim amount. Activity and sheet themes can supply different defaults.
 - Use one input stream per gesture. End CDP touch injection with `touchEnd` or
   `touchCancel` before disconnecting or using native input. An active injection
   can suppress native input, and Touch Events can stay in the parent document

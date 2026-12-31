@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -157,12 +155,14 @@ internal fun ReaderSasayakiSideDock(
     onHoldStart: () -> Unit,
     onHoldEnd: () -> Unit,
     compact: Boolean = false,
+    skipSeconds: Int? = null,
     /** Bumped by the reader on every page touch: the drawer closes, the page still gets the touch. */
     closeRequests: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val edge = placement.dockEdge()
     if (!controls.visible || edge == null) return
+    val skipIcons = readerSkipIcons(skipSeconds)
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val currentOnDockChange = rememberUpdatedState(onDockChange)
@@ -288,7 +288,7 @@ internal fun ReaderSasayakiSideDock(
                     ReaderSasayakiPlaybackButton(
                         controls = controls,
                         colors = colors,
-                        icon = Icons.Rounded.FastRewind,
+                        icon = skipIcons.previous,
                         contentDescription = stringResource(R.string.sasayaki_rewind),
                         onClick = onSkipBackward,
                         onLongClick = onHoldStart.takeIf { holdEnabled },
@@ -306,7 +306,7 @@ internal fun ReaderSasayakiSideDock(
                     ReaderSasayakiPlaybackButton(
                         controls = controls,
                         colors = colors,
-                        icon = Icons.Rounded.FastForward,
+                        icon = skipIcons.next,
                         contentDescription = stringResource(R.string.sasayaki_fast_forward),
                         onClick = onSkipForward,
                         onLongClick = onHoldStart.takeIf { holdEnabled },

@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.reader.input
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -44,6 +43,8 @@ import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.collectAsLoadedSettings
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 /** Advanced › Gestures & shortcuts: where the playback controls live and what each gesture and key does. */
 @Composable
@@ -305,8 +306,8 @@ internal fun SectionTitle(text: String) {
 internal fun GesturesCard(content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = hoshiSurfaces.group,
+        border = hoshiContainerBorder(),
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),

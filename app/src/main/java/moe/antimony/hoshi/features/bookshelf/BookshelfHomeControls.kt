@@ -1,264 +1,329 @@
 package moe.antimony.hoshi.features.bookshelf
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuScope
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
-import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
-import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.AddFabSize
+import moe.antimony.hoshi.ui.FabScrollState
+import moe.antimony.hoshi.ui.HoshiAddFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
-import moe.antimony.hoshi.ui.hoshiFabMenuColors
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
+import moe.antimony.hoshi.ui.HoshiModalBottomSheet
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 
-internal enum class BookshelfFabMenu { Tools, Add }
+private val BookshelfFabMargin = 16.dp
+private val BookshelfFabFootprint = AddFabSize + BookshelfFabMargin
+internal val BookshelfFabClearance = BookshelfFabFootprint + BookshelfFabMargin
+private val VerticalToolbarMargin = 24.dp
+internal val BookshelfToolbarClearance =
+    FloatingToolbarDefaults.ContainerSize + FloatingToolbarDefaults.ScreenOffset * 2
 
-private val BookshelfFabOutlineWidth = 1.5.dp
+// The bottom bar and selection toolbar take turns occupying the same space.
+internal fun bookshelfGridBottomPadding(bottomBarHeight: Dp, inRail: Boolean): Dp =
+    if (inRail) 16.dp else (BookshelfToolbarClearance - bottomBarHeight).coerceAtLeast(0.dp)
 
 @Composable
-internal fun BookshelfHomeControls(
-    expandedMenu: BookshelfFabMenu?,
-    onMenuChange: (BookshelfFabMenu?) -> Unit,
-    hasLoadedBooks: Boolean,
-    onSelect: () -> Unit,
-    onResetOrder: (() -> Unit)? = null,
-    onView: () -> Unit,
+internal fun LazyGridState.canHideFabInPlace(): Boolean {
+    val footprint = with(LocalDensity.current) { BookshelfFabFootprint.roundToPx() }
+    val overlaps by remember(this, footprint) {
+        derivedStateOf {
+            if (canScrollBackward || canScrollForward) return@derivedStateOf false
+            val layout = layoutInfo
+            layout.visibleItemsInfo.any {
+                it.offset.y + it.size.height > layout.viewportEndOffset - footprint
+            }
+        }
+    }
+    return overlaps
+}
+
+// A full single page consumes no scroll distance. Let swipes reveal its last
+// row or bring the button back without moving the grid or consuming the gesture.
+@Composable
+internal fun Modifier.singlePageFabScroll(fab: FabScrollState): Modifier {
+    val threshold = with(LocalDensity.current) { FloatingToolbarDefaults.ScrollDistanceThreshold.toPx() }
+    val expanded = fab.expanded
+    return nestedScroll(remember(fab, expanded, threshold) {
+        object : NestedScrollConnection {
+            private var distance = 0f
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val delta = if (expanded) -available.y else available.y
+                    distance = (distance + delta).coerceAtLeast(0f)
+                    if (distance >= threshold) fab.expanded = !expanded
+                }
+                return Offset.Zero
+            }
+        }
+    })
+}
+
+@Composable
+internal fun BookshelfAddMenu(
+    inRail: Boolean,
+    visible: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onImportOpds: (() -> Unit)? = null,
     onCreateShelf: (() -> Unit)?,
 ) {
-    val toolsExpanded = expandedMenu == BookshelfFabMenu.Tools
-    val addExpanded = expandedMenu == BookshelfFabMenu.Add
-    fun toggle(menu: BookshelfFabMenu) = onMenuChange(menu.takeUnless { it == expandedMenu })
     fun choose(action: () -> Unit) {
-        onMenuChange(null)
+        onExpandedChange(false)
         action()
     }
-    BookshelfFabMenus(
-        moreExpanded = toolsExpanded,
-        onMoreClick = { toggle(BookshelfFabMenu.Tools) },
-        onDismiss = { onMenuChange(null) },
-        moreItems = {
-            HoshiFabMenuItem(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
-            if (onResetOrder != null) HoshiFabMenuItem(R.string.bookshelf_order_reset, Icons.Rounded.Restore, toolsExpanded) { choose(onResetOrder) }
-            if (hasLoadedBooks) HoshiFabMenuItem(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
-        },
-        endExpanded = addExpanded,
-        endButton = {
-            HoshiFabMenuToggle(
-                addExpanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add,
-                outlineWidth = BookshelfFabOutlineWidth,
-            ) { toggle(BookshelfFabMenu.Add) }
-        },
-        endItems = {
-            HoshiFabMenuItem(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
-            HoshiFabMenuItem(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, addExpanded) { choose(onImportFolder) }
+    if (inRail) {
+        if (expanded) HoshiModalBottomSheet(onDismissRequest = { onExpandedChange(false) }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(stringResource(R.string.bookshelf_add_to_library), style = MaterialTheme.typography.titleLarge)
+                SettingsGroup {
+                    SettingsActionRow(stringResource(R.string.bookshelf_import_files), leadingContent = {
+                        Icon(Icons.Rounded.FileOpen, null)
+                    }) { choose(onImportFiles) }
+                    SettingsActionRow(stringResource(R.string.bookshelf_import_folder), leadingContent = {
+                        Icon(Icons.Rounded.FolderOpen, null)
+                    }) { choose(onImportFolder) }
+                    if (onImportOpds != null) {
+                        SettingsActionRow(stringResource(R.string.bookshelf_import_opds), leadingContent = {
+                            Icon(Icons.Rounded.CloudDownload, null)
+                        }) { choose(onImportOpds) }
+                    }
+                    if (onCreateShelf != null) {
+                        SettingsActionRow(stringResource(R.string.bookshelf_new_shelf), leadingContent = {
+                            Icon(Icons.Rounded.CreateNewFolder, null)
+                        }) { choose(onCreateShelf) }
+                    }
+                }
+            }
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        if (expanded) {
+            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onExpandedChange(false) } })
+        }
+        FloatingActionButtonMenu(
+            expanded = expanded,
+            button = {
+                HoshiAddFabVisibility(visible) {
+                    HoshiFabMenuToggle(
+                        expanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add,
+                        medium = true,
+                    ) {
+                        if (visible) onExpandedChange(!expanded)
+                    }
+                }
+            },
+        ) {
+            HoshiFabMenuItem(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, expanded) { choose(onImportFiles) }
+            HoshiFabMenuItem(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, expanded) { choose(onImportFolder) }
             if (onImportOpds != null) {
-                HoshiFabMenuItem(R.string.bookshelf_import_opds, Icons.Rounded.CloudDownload, addExpanded) { choose(onImportOpds) }
+                HoshiFabMenuItem(R.string.bookshelf_import_opds, Icons.Rounded.CloudDownload, expanded) { choose(onImportOpds) }
             }
-            if (hasLoadedBooks && onCreateShelf != null) {
-                HoshiFabMenuItem(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, addExpanded) { choose(onCreateShelf) }
+            if (onCreateShelf != null) {
+                HoshiFabMenuItem(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, expanded) { choose(onCreateShelf) }
             }
-        },
-    )
-}
-
-@Composable
-private fun BookshelfFabMenus(
-    moreExpanded: Boolean,
-    onMoreClick: (() -> Unit)?,
-    onDismiss: () -> Unit,
-    moreItems: @Composable FloatingActionButtonMenuScope.(Dp) -> Unit,
-    endButton: @Composable () -> Unit,
-    moreShowsBack: Boolean = false,
-    endExpanded: Boolean = false,
-    endItems: @Composable FloatingActionButtonMenuScope.() -> Unit = {},
-) {
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        // Leave room below grouped actions for the toggle FAB and its Material spacing.
-        val groupMaxHeight = (maxHeight - 96.dp).coerceIn(0.dp, 320.dp)
-        if (moreExpanded || endExpanded) {
-            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
         }
-        if (onMoreClick != null) {
-            FloatingActionButtonMenu(
-                expanded = moreExpanded,
-                // Reserve the adjacent 56 dp FAB and a 12 dp gap.
-                modifier = Modifier.padding(end = 68.dp),
-                button = {
-                    HoshiFabMenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz,
-                        outlineWidth = BookshelfFabOutlineWidth,
-                        backLabel = R.string.bookshelf_back_to_actions.takeIf { moreShowsBack }, onClick = onMoreClick)
-                },
-                content = { moreItems(groupMaxHeight) },
-            )
-        }
-        FloatingActionButtonMenu(expanded = endExpanded, button = endButton, content = endItems)
     }
 }
 
-private enum class SelectionMenu { Actions, Move, Mark }
+internal const val BookshelfSelectionToolbarTag = "bookshelf-selection-toolbar"
+
+private enum class SelectionMenu { Move, Mark }
 
 @Composable
-internal fun BookshelfSelectionControls(
+internal fun BookshelfSelectionToolbar(
     state: BookshelfUiState,
+    vertical: Boolean,
     canMoveTo: (String?) -> Boolean,
-    onFinish: () -> Unit,
     onMove: (String?) -> Unit,
     onCreateShelf: () -> Unit,
     onSetSeries: () -> Unit,
     onMark: (BookshelfMarkAction) -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val selected = state.selectedBookIds
-    var menu by rememberSaveable(selected.isEmpty()) { mutableStateOf<SelectionMenu?>(null) }
+    var menu by rememberSaveable { mutableStateOf<SelectionMenu?>(null) }
     var confirmUnread by rememberSaveable { mutableStateOf(false) }
     val canMarkRead = selected.any { BookshelfMarkAction.Read.appliesTo(state.bookReadingStateById[it]) }
     val canMarkUnread = selected.any { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
     val editDate = selected.singleOrNull()?.let { id -> state.bookEntries.find { it.metadata.id == id }?.metadata?.completed?.value } != null
-    val submenu = menu == SelectionMenu.Move || menu == SelectionMenu.Mark
-    val expanded = menu != null
-    val fabColors = hoshiFabMenuColors()
-    fun back() { menu = if (submenu) SelectionMenu.Actions else null }
-    BackHandler(enabled = expanded) { back() }
-    BookshelfFabMenus(
-        moreExpanded = expanded,
-        moreShowsBack = submenu,
-        onMoreClick = if (selected.isEmpty()) null else ({ if (expanded) back() else menu = SelectionMenu.Actions }),
-        onDismiss = { menu = null },
-        moreItems = { groupMaxHeight ->
-            if (submenu) {
-                Box(Modifier.padding(horizontal = 4.dp, vertical = 3.dp).width(IntrinsicSize.Max).widthIn(min = 144.dp)) {
-                    BookActionGroup(
-                        contentModifier = Modifier.heightIn(max = groupMaxHeight).verticalScroll(rememberScrollState()),
-                        containerColor = fabColors.container,
-                        contentColor = fabColors.content,
-                        border = fabColors.border,
-                    ) {
-                        if (menu == SelectionMenu.Move) {
-                            MoveDestinationItems(
-                                shelves = state.shelves,
-                                canMoveTo = canMoveTo,
-                                onMove = { name -> menu = null; onMove(name) },
-                                onCreateShelf = { menu = null; onCreateShelf() },
-                            )
-                        } else {
-                            ReadingStateActions(canMarkRead, canMarkUnread, editDate) { action ->
-                                menu = null
-                                if (action == BookshelfMarkAction.Read) onMark(action) else confirmUnread = true
-                            }
-                        }
-                    }
-                }
-            } else {
-                HoshiFabMenuItem(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
-                HoshiFabMenuItem(R.string.bookshelf_set_series, Icons.Rounded.CollectionsBookmark, expanded) {
+    val menuAnchor = if (vertical) MenuAnchorPosition.Start else MenuAnchorPosition.Above
+    val eInk = LocalHoshiEInkMode.current
+    val colors = if (eInk) FloatingToolbarDefaults.standardFloatingToolbarColors()
+        else FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+    val dividerColor = if (eInk) colors.toolbarContentColor else MaterialTheme.colorScheme.outline
+    val deleteColor = if (eInk) colors.toolbarContentColor else MaterialTheme.colorScheme.error
+    val actions: @Composable () -> Unit = {
+        Box {
+            IconButton(onClick = { menu = SelectionMenu.Move }) {
+                Icon(HoshiIcons.MoveToShelf, stringResource(R.string.bookshelf_move))
+            }
+            HoshiVerticalMenu(menu == SelectionMenu.Move, onDismissRequest = { menu = null }, anchor = menuAnchor) {
+                MoveDestinationItems(
+                    shelves = state.shelves,
+                    canMoveTo = canMoveTo,
+                    onMove = { name -> menu = null; onMove(name) },
+                    onCreateShelf = { menu = null; onCreateShelf() },
+                )
+            }
+        }
+        IconButton(onClick = onSetSeries) {
+            Icon(Icons.Rounded.CollectionsBookmark, stringResource(R.string.bookshelf_set_series))
+        }
+        Box {
+            IconButton(enabled = canMarkRead || canMarkUnread || editDate, onClick = { menu = SelectionMenu.Mark }) {
+                Icon(Icons.Rounded.TaskAlt, stringResource(R.string.bookshelf_mark))
+            }
+            HoshiVerticalMenu(menu == SelectionMenu.Mark, onDismissRequest = { menu = null }, anchor = menuAnchor) {
+                ReadingStateActions(canMarkRead, canMarkUnread, editDate) { action ->
                     menu = null
-                    onSetSeries()
-                }
-                if (canMarkRead || canMarkUnread || editDate) {
-                    HoshiFabMenuItem(R.string.bookshelf_mark, Icons.Rounded.TaskAlt, expanded) { menu = SelectionMenu.Mark }
-                }
-                HoshiFabMenuItem(R.string.action_delete, Icons.Rounded.Delete, expanded) {
-                    menu = null
-                    onDelete()
+                    if (action == BookshelfMarkAction.Read) onMark(action) else confirmUnread = true
                 }
             }
-        },
-        endButton = {
-            HoshiFabAction(
-                R.string.bookshelf_finish_selection, Icons.Rounded.Check, shape = MaterialTheme.shapes.medium,
-                outlineWidth = BookshelfFabOutlineWidth, onClick = onFinish,
-            )
-        },
-    )
+        }
+        IconButton(
+            colors = IconButtonDefaults.iconButtonColors(contentColor = deleteColor),
+            onClick = onDelete,
+        ) {
+            Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
+        }
+    }
+    val count: @Composable () -> Unit = {
+        Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+            Text(selected.size.toString(), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+    }
+    val toolbar = modifier
+        .padding(if (vertical) VerticalToolbarMargin else FloatingToolbarDefaults.ScreenOffset)
+        // Like Material Surface, hit-test the whole bar without adding a click action or ripple.
+        .pointerInput(Unit) {}
+        .testTag(BookshelfSelectionToolbarTag)
+        .hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape)
+    // Keep the first button at the start of the main slot. Material balances
+    // toolbar padding using that button's minimum touch target alignment lines.
+    if (vertical) {
+        VerticalFloatingToolbar(
+            expanded = true,
+            modifier = toolbar,
+            colors = colors,
+            leadingContent = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    count()
+                    HorizontalDivider(Modifier.width(24.dp), color = dividerColor)
+                }
+            },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) { actions() }
+        }
+    } else {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = toolbar,
+            colors = colors,
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    count()
+                    VerticalDivider(Modifier.height(24.dp), color = dividerColor)
+                }
+            },
+        ) {
+            Row(Modifier.horizontalScroll(rememberScrollState())) { actions() }
+        }
+    }
     if (confirmUnread) {
         val count = selected.count { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
-        HoshiAlertDialog(
-            onDismissRequest = { confirmUnread = false },
-            title = { Text(pluralStringResource(R.plurals.bookshelf_bulk_mark_unread_title, count, count)) },
-            text = { Text(stringResource(R.string.bookshelf_bulk_unread_confirmation)) },
-            confirmButton = {
-                TextButton(enabled = count > 0, onClick = {
-                    confirmUnread = false
-                    onMark(BookshelfMarkAction.Unread)
-                }) { Text(stringResource(R.string.bookshelf_mark_unread)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnread = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+        HoshiRemovalDialog(
+            title = pluralStringResource(R.plurals.bookshelf_bulk_mark_unread_title, count, count),
+            message = stringResource(R.string.bookshelf_bulk_unread_confirmation),
+            label = stringResource(R.string.bookshelf_mark_unread),
+            enabled = count > 0,
+            onDismiss = { confirmUnread = false },
+            onConfirm = { onMark(BookshelfMarkAction.Unread) },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookshelfViewSheet(
     settings: BookshelfSettings,
     onDismiss: () -> Unit,
     onSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = hoshiSurfaces.overlay,
-    ) {
+    HoshiModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Text(stringResource(R.string.bookshelf_view_options), style = MaterialTheme.typography.titleLarge)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -272,9 +337,12 @@ internal fun BookshelfViewSheet(
                 ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, settings.sortOption, {
                     if (it == BookSortOption.Recent) R.string.bookshelf_sort_recent else R.string.bookshelf_sort_title
                 }) { value -> onSettingsChange { it.copy(sortOption = value) } }
-                ViewToggle(R.string.bookshelf_sort_reverse, settings.sortReversed) {
-                    onSettingsChange { it.copy(sortReversed = !it.sortReversed) }
-                }
+                ViewChoice(R.string.bookshelf_sort_direction, BookSortDirection.entries, settings.sortDirection, {
+                    when (it) {
+                        BookSortDirection.Ascending -> R.string.sort_ascending
+                        BookSortDirection.Descending -> R.string.sort_descending
+                    }
+                }) { direction -> onSettingsChange { it.withSortDirection(direction) } }
                 ViewChoice(R.string.bookshelf_covers, BookshelfCoverMode.entries, settings.coverMode, {
                     when (it) {
                         BookshelfCoverMode.Show -> R.string.bookshelf_cover_mode_show

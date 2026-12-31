@@ -10,12 +10,6 @@ Each slice preserves current behavior except for changes required by the task.
 
 ## High priority
 
-### Limit bookshelf refreshes to the books and shelves that changed
-
-Re-entering an already loaded Books tab can trigger a full local load and remote listing.
-Before skipping it, distinguish ordinary tab changes from backup/restore, library changes made
-outside Books, and a change of sync account or provider.
-
 ### Reduce Compose business orchestration
 
 `features/backup/BackupSettingsView.kt` coordinates backup/restore and sync from
@@ -42,6 +36,21 @@ mode owners.
 Completion means the affected behavior has one owner used by production callers,
 with mode-specific regression coverage. Painting and gesture claims use the
 WebView evidence described in VALIDATION.
+
+For native EPUB and dictionary rendering experiments, see the
+[feasibility and compatibility assessment](NATIVE_RENDERING_RESEARCH.md).
+
+### Keep page counting from blocking foreground reading
+
+On a page-count cache miss, `ReaderPageMeasurementScheduler` can pause the
+hidden renderer between JavaScript batches. Once `ReaderPageMeasurer` resumes
+document display, Chromium can spend seconds laying out a large chapter before
+the next checkpoint. A lookup or turn in the visible WebView can wait for that
+layout even after the scheduler has recorded foreground input.
+
+Keep foreground input responsive during the first layout as well as subsequent
+measurement batches. Verify both phases with real WebViews and preserve exact
+chapter page starts, cached counts and restore cancellation.
 
 ### Finish the Sasayaki session boundary
 

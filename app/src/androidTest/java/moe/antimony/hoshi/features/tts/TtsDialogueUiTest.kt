@@ -20,13 +20,13 @@ class TtsDialogueUiTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun profileLanguageChangesTheLabelAndRestoresItsOwnVoice() {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.Edge.id).withVoice("nanami")
-            .copy(languageId = "en").withVoice("british"))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.Edge.id).withVoice("nanami")
+            .copy(languageId = "en").selectSource(TtsOnlineSource.Edge.id).withVoice("british"))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog(settings.value.engine, listOf(
                     TtsVoiceInfo(if (settings.value.languageId == "en") "british" else "nanami", true))), emptyList(), false,
-                    TtsPreviewState.Idle, null, { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, {}, {})
+                    TtsPreviewState.Idle, null, { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(context.getString(R.string.tts_profile_language, context.getString(R.string.profile_language_english))).assertIsDisplayed()
@@ -40,13 +40,13 @@ class TtsDialogueUiTest {
     private fun voiceLabel(resource: Int) = context.getString(R.string.tts_voice_status, context.getString(resource), context.getString(R.string.tts_online))
 
     private fun verify(eink: Boolean) {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.Azure.id))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.Azure.id))
         var refreshes = 0
         val voices = listOf(TtsVoiceInfo("n", true, listOf("sad", "cheerful")), TtsVoiceInfo("d", true, listOf("sad")))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, eInkMode = eink, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog(settings.value.engine, voices), emptyList(), false,
-                    TtsPreviewState.Idle, null, { update -> settings.value = update(settings.value) }, {}, {}, {}, { refreshes++ }, {}, {}, Modifier)
+                    TtsPreviewState.Idle, null, { update -> settings.value = update(settings.value) }, {}, {}, {}, { refreshes++ }, { _, _ -> }, {}, Modifier)
             }
         }
         compose.onNodeWithText(voiceLabel(R.string.tts_dialogue_voice)).assertDoesNotExist()

@@ -6,14 +6,20 @@ import android.view.ViewConfiguration
 import kotlin.math.abs
 
 internal abstract class SwipePageTouchListener(
-    swipeDistance: Float = DEFAULT_SWIPE_DISTANCE,
+    configuration: ViewConfiguration,
+    val swipesEnabled: Boolean,
 ) : View.OnTouchListener {
-    private val tracker = ReaderSwipeGestureTracker(minDistance = swipeDistance)
+    val touchSlop = configuration.scaledTouchSlop.toFloat()
+    private val tracker = ReaderSwipeGestureTracker(touchSlop, configuration.scaledPagingTouchSlop.toFloat(), swipesEnabled)
     private val edgeTracker = ReaderEdgeSwipeGestureTracker()
     private var tapHoldTracker: ReaderEdgeTapHoldTracker? = null
     private var holdView: View? = null
     private val holdTimeout = Runnable { onEdgeHoldTimeout() }
     private var pendingTap: Runnable? = null
+
+    /** An edge hold or drag owns the finger, so a page turn must not claim it. */
+    val edgeGestureActive: Boolean
+        get() = edgeTracker.isActive || tapHoldTracker?.isHolding == true
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) onPageTouchDown()
@@ -209,24 +215,30 @@ internal abstract class SwipePageTouchListener(
     }
 
     private companion object {
-        const val DEFAULT_SWIPE_DISTANCE = 72f
         /** Shorter than the WebView's own long-press so the hold wins the race and text selection never starts. */
         const val EDGE_HOLD_TIMEOUT_MS = 320L
     }
 }
 
+// Hoshi iOS allows up to two points of vertical travel per horizontal point.
+// An animated drag can be reversed. Direct paging uses the larger paging slop.
+internal fun startsReaderSwipe(dx: Float, dy: Float, slop: Float): Boolean =
+    abs(dx) > slop && abs(dy) <= 2f * abs(dx)
+
 internal class ReaderSwipeGestureTracker(
-    private val minDistance: Float,
+    private val touchSlop: Float,
+    private val pagingSlop: Float,
+    private val swipesEnabled: Boolean,
 ) {
     private var downX = 0f
     private var downY = 0f
     private var downTime = 0L
     private var hasDown = false
-    private var swipeDispatched = false
+    private var moved = false
 
     /** True once a page swipe has fired in the current gesture (until the next down/cancel). */
-    val didDispatchSwipe: Boolean
-        get() = swipeDispatched
+    var didDispatchSwipe = false
+        private set
 
     private var swipeAllowed = true
 
@@ -236,27 +248,21 @@ internal class ReaderSwipeGestureTracker(
         downY = y
         downTime = eventTime
         hasDown = true
-        swipeDispatched = false
+        moved = false
+        didDispatchSwipe = false
         swipeAllowed = allowSwipe
     }
 
     fun onMove(x: Float, y: Float, eventTime: Long): Result {
-        if (!hasDown || !swipeAllowed || swipeDispatched || minDistance <= 0f) return Result.None
+        if (!hasDown) return Result.None
         val dx = x - downX
         val dy = y - downY
-        val elapsedMs = (eventTime - downTime).coerceAtLeast(1L)
-        val velocityX = abs(dx) * 1_000f / elapsedMs
-        val hasPageDistance = abs(dx) >= minDistance
-        val hasFastFlickDistance = abs(dx) >= minDistance / 2f &&
-            velocityX >= MIN_FAST_FLICK_VELOCITY_PX_PER_SECOND
-        if (
-            !hasPageDistance && !hasFastFlickDistance ||
-            elapsedMs > MAX_EARLY_SWIPE_DURATION_MS ||
-            velocityX < MIN_EARLY_SWIPE_VELOCITY_PX_PER_SECOND
-        ) {
-            return Result.None
-        }
-        swipeDispatched = true
+        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+        if (!swipesEnabled || !swipeAllowed || eventTime - downTime > MAX_EARLY_SWIPE_DURATION_MS ||
+            !startsReaderSwipe(dx, dy, pagingSlop)
+        ) return Result.None
+        onCancel()
+        didDispatchSwipe = true
         return if (dx < 0f) Result.LeftSwipe else Result.RightSwipe
     }
 
@@ -265,13 +271,13 @@ internal class ReaderSwipeGestureTracker(
         val dx = x - downX
         val dy = y - downY
         val elapsedMs = eventTime - downTime
-        val wasSwipeDispatched = swipeDispatched
+        val wasTap = !moved
         onCancel()
         return if (
-            !wasSwipeDispatched &&
+            wasTap &&
             elapsedMs <= MAX_TAP_DURATION_MS &&
-            abs(dx) < TAP_SLOP &&
-            abs(dy) < TAP_SLOP
+            abs(dx) <= touchSlop &&
+            abs(dy) <= touchSlop
         ) {
             Result.Tap(x, y)
         } else {
@@ -281,7 +287,7 @@ internal class ReaderSwipeGestureTracker(
 
     fun onCancel() {
         hasDown = false
-        swipeDispatched = false
+        moved = false
     }
 
     fun suppressCurrentGesture() {
@@ -300,11 +306,8 @@ internal class ReaderSwipeGestureTracker(
     }
 
     private companion object {
-        const val TAP_SLOP = 72f
-        const val MIN_FAST_FLICK_VELOCITY_PX_PER_SECOND = 900f
         const val MAX_EARLY_SWIPE_DURATION_MS = 300L
         const val MAX_TAP_DURATION_MS = 500L
-        const val MIN_EARLY_SWIPE_VELOCITY_PX_PER_SECOND = 360f
     }
 }
 

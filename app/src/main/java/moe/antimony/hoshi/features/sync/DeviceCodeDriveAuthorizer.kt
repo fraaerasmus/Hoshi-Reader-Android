@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.sync
 
+import androidx.core.content.edit
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
@@ -45,10 +46,10 @@ class DeviceCodeDriveAuthorizer @Inject constructor(
     }
 
     fun saveClient(clientId: String, clientSecret: String) {
-        preferences.edit()
-            .putString(ClientIdKey, clientId.trim())
-            .putString(ClientSecretKey, clientSecret.trim())
-            .apply()
+        preferences.edit {
+            putString(ClientIdKey, clientId.trim())
+            putString(ClientSecretKey, clientSecret.trim())
+        }
     }
 
     /** Exports the OAuth client and tokens for settings backup. Sensitive: includes the refresh token. */
@@ -147,10 +148,10 @@ class DeviceCodeDriveAuthorizer @Inject constructor(
 
     override suspend fun clearAccessToken(token: String) {
         if (preferences.getString(AccessTokenKey, null) == token) {
-            preferences.edit()
-                .remove(AccessTokenKey)
-                .remove(AccessTokenExpiresAtMillisKey)
-                .apply()
+            preferences.edit {
+                remove(AccessTokenKey)
+                remove(AccessTokenExpiresAtMillisKey)
+            }
         }
     }
 
@@ -221,23 +222,21 @@ class DeviceCodeDriveAuthorizer @Inject constructor(
 
     private fun saveTokens(token: TokenResponse) {
         val expiresAtMillis = System.currentTimeMillis() + token.expiresIn * 1000L
-        preferences.edit()
-            .putString(AccessTokenKey, token.accessToken)
-            .putLong(AccessTokenExpiresAtMillisKey, expiresAtMillis)
-            .apply {
-                if (!token.refreshToken.isNullOrBlank()) {
-                    putString(RefreshTokenKey, token.refreshToken)
-                }
+        preferences.edit {
+            putString(AccessTokenKey, token.accessToken)
+            putLong(AccessTokenExpiresAtMillisKey, expiresAtMillis)
+            if (!token.refreshToken.isNullOrBlank()) {
+                putString(RefreshTokenKey, token.refreshToken)
             }
-            .apply()
+        }
     }
 
     private fun clearTokens() {
-        preferences.edit()
-            .remove(AccessTokenKey)
-            .remove(AccessTokenExpiresAtMillisKey)
-            .remove(RefreshTokenKey)
-            .apply()
+        preferences.edit {
+            remove(AccessTokenKey)
+            remove(AccessTokenExpiresAtMillisKey)
+            remove(RefreshTokenKey)
+        }
     }
 
     private fun HttpResponse.oauthError(): OAuthErrorResponse? =

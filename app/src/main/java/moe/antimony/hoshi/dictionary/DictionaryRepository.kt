@@ -10,48 +10,81 @@ import android.net.Uri
 import de.manhhao.hoshi.LookupOptions
 import de.manhhao.hoshi.LookupResult
 import de.manhhao.hoshi.KanjiResult
-import java.io.File
 import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import moe.antimony.hoshi.profiles.HoshiProfile
-import moe.antimony.hoshi.profiles.ProfileRepository
+
+internal abstract class DictionaryLookup(
+    protected val lookupQueryService: DictionaryLookupQueryService,
+    protected val lookupQueryLock: Any,
+) {
+    abstract fun ensureLookupQueryReady()
+
+    protected abstract val lookupLanguageId: String?
+
+    fun lookup(text: String, maxResults: Int = 16, scanLength: Int = 16, options: LookupOptions = LookupOptions()): List<LookupResult> {
+        ensureLookupQueryReady()
+        val results = lookupQueryService.lookup(text, maxResults, scanLength, options)
+        // Also search the elision-stripped form (e.g. French l'homme → homme), keeping the original
+        // results too (Yomitan searchOriginal); merged and de-duped by entry.
+        val stripped = ElisionTextReplacement.stripElision(text, lookupLanguageId)
+            ?: return LemmaOrdering.lemmaFirst(withFormOfTargets(results, maxResults, options))
+        val strippedResults = lookupQueryService.lookup(stripped, maxResults, scanLength, options)
+        // Longest match first so the content word (homme) outranks the bare article (l'); then sink
+        // "form of" (non-lemma) entries so the real definition leads.
+        return (results + strippedResults)
+            .sortedByDescending { it.matched.codePointCount(0, it.matched.length) }
+            .distinctBy { "${it.term.expression} ${it.term.reading} ${it.matched}" }
+            .let { withFormOfTargets(it, maxResults, options) }
+            .let(LemmaOrdering::lemmaFirst)
+    }
+
+    private fun withFormOfTargets(results: List<LookupResult>, maxResults: Int, options: LookupOptions): List<LookupResult> =
+        FormOfExpansion.expand(results) { target ->
+            lookupQueryService.lookup(target, maxResults, target.codePointCount(0, target.length), options)
+        }
+
+    fun lookupKanji(kanji: String): KanjiResult {
+        ensureLookupQueryReady()
+        return lookupQueryService.queryKanji(kanji)
+    }
+
+    fun dictionaryStyles(): Map<String, String> {
+        ensureLookupQueryReady()
+        return lookupQueryService.getStyles()
+    }
+
+    fun dictionaryMedia(dictionary: String, path: String): ByteArray? =
+        synchronized(lookupQueryLock) {
+            ensureLookupQueryReady()
+            lookupQueryService.getMediaFile(dictionary, path)
+        }
+}
 
 @Singleton
 internal class DictionaryRepository @Inject constructor(
     private val storage: DictionaryStorageDataSource,
     private val importDataSource: DictionaryImportDataSource,
-    private val lookupQueryService: DictionaryLookupQueryService,
-    private val remoteDataSource: DictionaryRemoteDataSource,
-    private val profileRepository: ProfileRepository,
-) {
-    internal constructor(
-        @Suppress("UNUSED_PARAMETER")
-        filesDir: File,
-        storage: DictionaryStorageDataSource,
-        importDataSource: DictionaryImportDataSource,
-        lookupQueryService: DictionaryLookupQueryService,
-        remoteDataSource: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
-        profileRepository: ProfileRepository? = null,
-    ) : this(
-        storage = storage,
-        importDataSource = importDataSource,
-        lookupQueryService = lookupQueryService,
-        remoteDataSource = remoteDataSource,
-        profileRepository = profileRepository ?: ProfileRepository(filesDir),
-    )
-
-    private val lookupQueryLock = Any()
+    lookupQueryService: DictionaryLookupQueryService,
+    private val remoteDataSource: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
+) : DictionaryLookup(lookupQueryService, Any()) {
+    private var dictionaryRevision = 0L
 
     @Volatile
     private var lookupQueryProfile: HoshiProfile? = null
 
+    override val lookupLanguageId: String? get() = lookupQueryProfile?.dictionaryLanguageId
+
     fun loadDictionaries(type: DictionaryType): List<DictionaryInfo> =
         storage.loadDictionaries(type)
 
+    fun loadDictionaries(): Map<DictionaryType, List<DictionaryInfo>> =
+        storage.loadDictionaries()
+
     fun updatableDictionaries(): List<DictionaryUpdateCandidate> =
-        storage.updatableDictionaries()
+        DictionaryManager.updatableDictionaries(loadDictionaries())
 
     fun importDictionary(
         contentResolver: ContentResolver,
@@ -89,7 +122,7 @@ internal class DictionaryRepository @Inject constructor(
             performImport { commit ->
                 synchronized(lookupQueryLock) {
                     if (commit()) addedDictionary = true
-                    lookupQueryProfile = null
+                    invalidateQueriesLocked()
                     imported++
                 }
             }
@@ -98,7 +131,7 @@ internal class DictionaryRepository @Inject constructor(
             val refreshResult = runCatching {
                 synchronized(lookupQueryLock) {
                     if (addedDictionary) storage.saveConfigFromStorage()
-                    rebuildLookupQueryLocked(profileRepository.state.value.effectiveProfile)
+                    rebuildLookupQueryLocked(storage.effectiveProfile)
                 }
             }
             onDictionariesChanged()
@@ -137,12 +170,12 @@ internal class DictionaryRepository @Inject constructor(
 
     fun updateDictionaries(
         lowRamImport: Boolean = false,
+        onDictionariesChanged: (DictionaryRename?) -> Unit = {},
         onProgress: (DictionaryUpdateProgress) -> Unit = {},
     ): DictionaryUpdateSummary {
         val candidates = updatableDictionaries()
         var successfulCount = 0
         var updatedCount = 0
-        val renames = mutableListOf<DictionaryRename>()
         val failures = mutableListOf<DictionaryUpdateFailure>()
         candidates.forEach { candidate ->
             val installed = candidate.dictionary
@@ -169,23 +202,26 @@ internal class DictionaryRepository @Inject constructor(
                     failures += DictionaryUpdateFailure(installedIndex.title, "Import failed")
                     return@forEach
                 }
-                if (replacement.fileName != installed.path.name) {
-                    storage.deleteDictionary(candidate.type, installed.path.name)
-                }
-                storage.saveConfigsWithUpdatedDictionaryReplacement(
-                    type = candidate.type,
-                    oldFileName = installed.path.name,
-                    replacementFileName = replacement.fileName,
-                    enabled = installed.isEnabled,
-                    order = installed.order,
-                    category = installed.category,
-                )
-                if (replacement.index.title != installedIndex.title) {
-                    renames += DictionaryRename(
-                        oldTitle = installedIndex.title,
-                        newTitle = replacement.index.title,
-                        type = candidate.type,
-                    )
+                var rename: DictionaryRename? = null
+                // The import has committed files. A later config write or cancelled
+                // download must not leave an apparently current native session.
+                try {
+                    synchronized(lookupQueryLock) {
+                        invalidateQueriesLocked()
+                        if (replacement.fileName != installed.path.name) {
+                            storage.deleteDictionary(candidate.type, installed.path.name)
+                        }
+                        storage.saveConfigsWithUpdatedDictionaryReplacement(
+                            type = candidate.type,
+                            oldFileName = installed.path.name,
+                            replacementFileName = replacement.fileName,
+                        )
+                        if (replacement.index.title != installedIndex.title) {
+                            rename = DictionaryRename(installedIndex.title, replacement.index.title, candidate.type)
+                        }
+                    }
+                } finally {
+                    onDictionariesChanged(rename)
                 }
                 successfulCount += 1
                 updatedCount += 1
@@ -198,14 +234,11 @@ internal class DictionaryRepository @Inject constructor(
                 )
             }
         }
-        if (updatedCount > 0) {
-            rebuildLookupQuery()
-        }
+        if (updatedCount > 0) ensureLookupQueryReady()
         return DictionaryUpdateSummary(
             checkedCount = candidates.size,
             successfulCount = successfulCount,
             updatedCount = updatedCount,
-            renamedDictionaries = renames,
             failures = failures,
         )
     }
@@ -244,7 +277,7 @@ internal class DictionaryRepository @Inject constructor(
                 try {
                     synchronized(lookupQueryLock) {
                         // The files are committed even if a later config write or download fails.
-                        lookupQueryProfile = null
+                        invalidateQueriesLocked()
                         storage.saveConfigFromStorage()
                     }
                 } finally {
@@ -252,23 +285,22 @@ internal class DictionaryRepository @Inject constructor(
                 }
             }
         }
-        if (importedCount > 0) {
-            rebuildLookupQuery()
-        }
+        if (importedCount > 0) ensureLookupQueryReady()
         return importedCount
     }
 
     fun rebuildLookupQuery() {
         synchronized(lookupQueryLock) {
-            rebuildLookupQueryLocked(profileRepository.state.value.effectiveProfile)
+            invalidateQueriesLocked()
+            rebuildLookupQueryLocked(storage.effectiveProfile)
         }
     }
 
-    fun ensureLookupQueryReady() {
-        if (lookupQueryMatches(profileRepository.state.value.effectiveProfile)) return
+    override fun ensureLookupQueryReady() {
+        if (lookupQueryMatches(storage.effectiveProfile)) return
         synchronized(lookupQueryLock) {
             while (true) {
-                val profile = profileRepository.state.value.effectiveProfile
+                val profile = storage.effectiveProfile
                 if (lookupQueryMatches(profile)) return
                 rebuildLookupQueryLocked(profile)
             }
@@ -280,54 +312,50 @@ internal class DictionaryRepository @Inject constructor(
         return loaded?.id == profile.id && loaded.dictionaryLanguageId == profile.dictionaryLanguageId
     }
 
-    fun lookup(text: String, maxResults: Int = 16, scanLength: Int = 16, options: LookupOptions = LookupOptions()): List<LookupResult> {
-        ensureLookupQueryReady()
-        val results = lookupQueryService.lookup(text, maxResults, scanLength, options)
-        // Also search the elision-stripped form (e.g. French l'homme → homme), keeping the original
-        // results too (Yomitan searchOriginal); merged and de-duped by entry.
-        val stripped = ElisionTextReplacement.stripElision(text, lookupQueryProfile?.dictionaryLanguageId)
-            ?: return LemmaOrdering.lemmaFirst(withFormOfTargets(results, maxResults, options))
-        val strippedResults = lookupQueryService.lookup(stripped, maxResults, scanLength, options)
-        // Longest match first so the content word (homme) outranks the bare article (l'); then sink
-        // "form of" (non-lemma) entries so the real definition leads.
-        return (results + strippedResults)
-            .sortedByDescending { it.matched.codePointCount(0, it.matched.length) }
-            .distinctBy { "${it.term.expression} ${it.term.reading} ${it.matched}" }
-            .let { withFormOfTargets(it, maxResults, options) }
-            .let(LemmaOrdering::lemmaFirst)
+    private fun invalidateQueriesLocked() {
+        lookupQueryProfile = null
+        dictionaryRevision++
     }
-
-    private fun withFormOfTargets(results: List<LookupResult>, maxResults: Int, options: LookupOptions): List<LookupResult> =
-        FormOfExpansion.expand(results) { target ->
-            lookupQueryService.lookup(target, maxResults, target.codePointCount(0, target.length), options)
-        }
-
-    fun lookupKanji(kanji: String): KanjiResult {
-        ensureLookupQueryReady()
-        return lookupQueryService.queryKanji(kanji)
-    }
-
-    fun dictionaryStyles(): Map<String, String> {
-        ensureLookupQueryReady()
-        return lookupQueryService.getStyles()
-    }
-
-    fun dictionaryMedia(dictionary: String, path: String): ByteArray? =
-        synchronized(lookupQueryLock) {
-            ensureLookupQueryReady()
-            lookupQueryService.getMediaFile(dictionary, path)
-        }
 
     private fun rebuildLookupQueryLocked(profile: HoshiProfile) {
         lookupQueryProfile = null
+        lookupQueryService.loadProfile(profile)
+        lookupQueryProfile = profile
+    }
+
+    private fun DictionaryLookupQueryService.loadProfile(profile: HoshiProfile) {
         val paths = storage.enabledDictionaryPaths(profile.id)
-        lookupQueryService.rebuild(
+        rebuild(
             termDictionaries = paths.getValue(DictionaryType.Term),
             frequencyDictionaries = paths.getValue(DictionaryType.Frequency),
             pitchDictionaries = paths.getValue(DictionaryType.Pitch),
             kanjiDictionaries = paths.getValue(DictionaryType.Kanji),
             dictionaryLanguageId = profile.dictionaryLanguageId,
         )
-        lookupQueryProfile = profile
+    }
+
+    // A link may target a different language or dictionary set while the reader is still open.
+    // Keep its native handle private, but serialize file access with installs and replacements.
+    inner class ProfileLookup(private val profile: HoshiProfile) :
+        DictionaryLookup(lookupQueryService.independentSession(), lookupQueryLock), AutoCloseable {
+        private var revision = -1L
+        private var closed = false
+
+        override val lookupLanguageId: String get() = profile.dictionaryLanguageId
+
+        override fun ensureLookupQueryReady() = synchronized(lookupQueryLock) {
+            if (!closed && revision != dictionaryRevision) {
+                check(storage.profileById(profile.id)?.dictionaryLanguageId == profile.dictionaryLanguageId)
+                lookupQueryService.loadProfile(profile)
+                revision = dictionaryRevision
+            }
+        }
+
+        override fun close() {
+            synchronized(lookupQueryLock) {
+                closed = true
+                lookupQueryService.release()
+            }
+        }
     }
 }

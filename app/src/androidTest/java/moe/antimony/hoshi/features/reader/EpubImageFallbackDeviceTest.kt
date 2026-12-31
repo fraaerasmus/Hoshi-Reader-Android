@@ -13,15 +13,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,6 +38,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.Bookmark
@@ -45,7 +48,6 @@ import moe.antimony.hoshi.features.bookshelf.AndroidBookCoverThumbnailEncoder
 import moe.antimony.hoshi.features.bookshelf.BookCoverSource
 import moe.antimony.hoshi.features.bookshelf.BookCoverThumbnailStore
 import moe.antimony.hoshi.features.sync.SyncFileType
-import moe.antimony.hoshi.navigation.DefaultReaderRouteEpubParser
 import moe.antimony.hoshi.navigation.ReaderRouteLoadState
 import moe.antimony.hoshi.navigation.ReaderRouteStateHolder
 import org.json.JSONObject
@@ -67,7 +69,7 @@ class EpubImageFallbackDeviceTest {
         try {
             val repository = BookRepository(scratch)
             val parser = EpubBookParser(scratch.resolve("parser"))
-            val holder = ReaderRouteStateHolder(repository, DefaultReaderRouteEpubParser(parser))
+            val holder = ReaderRouteStateHolder(repository, parser::parse)
             val bitmap = Bitmap.createBitmap(20, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
             val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             bitmap.recycle()
@@ -91,7 +93,7 @@ class EpubImageFallbackDeviceTest {
                     cover = if (hasCover) "Books/${root.name}/cover.svg" else null, epub = "book.epub")
                 if (hasCover) root.resolve("cover.svg").writeText(svg)
                 repository.saveMetadata(root, metadata)
-                val parsed = parser.parse(root)
+                val parsed = parser.parse(BookEntry(root, metadata))
                 repository.saveBookInfo(root, parsed.bookInfo)
                 val bookmark = Bookmark(0, 0.4, 4, 123.0)
                 repository.saveBookmark(root, bookmark)
@@ -130,6 +132,52 @@ class EpubImageFallbackDeviceTest {
             for (mode in ReaderViewMode.entries) for (vertical in listOf(true, false)) {
                 renderAndCheck(webView, "<div><p><img src='$image'/></p></div>",
                     mode, vertical, "generated-${mode.name}-$vertical")
+            }
+        }
+    }
+
+    @Test fun onlyTheIllustrationAloneOnItsPageMovesToTheCenter() {
+        withWebView { webView ->
+            for (vertical in listOf(true, false)) {
+                val settings = ReaderSettings(verticalWriting = vertical, horizontalPadding = 8, verticalPadding = 12)
+                val label = "vertical=$vertical"
+                val width = if (vertical) 60 else 300
+                val height = if (vertical) 300 else 60
+                val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height">
+                    <rect width="100%" height="100%" fill="blue"/></svg>"""
+                val image = "<img src='data:image/svg+xml;base64,${Base64.encodeToString(svg.toByteArray(), Base64.NO_WRAP)}'>"
+                val page = "<div style='break-after:column'>"
+                val content = "${page}前</div>$page<a id='art'></a>$image</div><div>後</div>"
+                for (blur in listOf(false, true)) {
+                    loadFixture(webView, content, settings.copy(blurImages = blur), "$label blur=$blur")
+                    assertEquals(label, "[0,1,1]", evaluate(webView, "hoshiReader.calculatePageStarts()"))
+                    assertEquals(label, "\"scrolled\"", evaluate(webView, "hoshiReader.paginate('forward')"))
+                    val result = JSONObject(evaluate(webView, """
+                        (() => {
+                            const image = document.images[0], rect = image.getBoundingClientRect();
+                            const tapped = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+                            tapped.click();
+                            if ($blur) tapped.click();
+                            return { dx: rect.left + rect.width / 2 - innerWidth / 2,
+                                dy: rect.top + rect.height / 2 - innerHeight / 2, opened: !!window.testImageTapped };
+                        })()
+                    """.trimIndent()))
+                    assertEquals("$label $result", 0.0, result.getDouble("dx"), 1.0)
+                    assertEquals("$label $result", 0.0, result.getDouble("dy"), 1.0)
+                    assertTrue("$label $result", result.getBoolean("opened"))
+                }
+
+                // A neighboring caption or a second image must keep the publisher's flow.
+                for (shared in listOf("前$image", "${image}後", image + image)) {
+                    loadFixture(webView, "<div>$shared</div>", settings, label)
+                    val distance = evaluate(webView, """
+                        (() => {
+                            const r = document.images[0].getBoundingClientRect();
+                            return $vertical ? r.left + r.width / 2 - innerWidth / 2 : innerHeight / 2 - r.top - r.height / 2;
+                        })()
+                    """.trimIndent()).toDouble()
+                    assertTrue("$label shared page distance=$distance", distance > 1)
+                }
             }
         }
     }
@@ -183,7 +231,7 @@ class EpubImageFallbackDeviceTest {
         try {
             val parser = EpubBookParser(scratch.resolve("parser"))
             val repository = BookRepository(scratch.resolve("library"))
-            val holder = ReaderRouteStateHolder(repository, DefaultReaderRouteEpubParser(parser))
+            val holder = ReaderRouteStateHolder(repository, parser::parse)
             val thumbnails = BookCoverThumbnailStore(scratch, AndroidBookCoverThumbnailEncoder(), Dispatchers.IO)
             for ((name, image, chapters) in listOf(Triple("front", "o_c01.jpg", 17), Triple("back", "o_c02.jpg", 20))) {
                 val root = repository.createBookDirectory(name)
@@ -280,7 +328,7 @@ class EpubImageFallbackDeviceTest {
         composeRule.setContent {
             MaterialTheme {
                 currentBook.value?.let { book ->
-                    ReaderGalleryTab(book, onImageSelected = { selected = it }, modifier = Modifier.fillMaxSize().testTag("gallery"))
+                    ReaderGalleryTab(book, onImageSelected = { selected = it }, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -292,7 +340,10 @@ class EpubImageFallbackDeviceTest {
                 composeRule.runOnIdle { currentBook.value = book }
                 val images = book.bookInfo.images!!
                 for (index in listOf(0, images.lastIndex)) {
-                    composeRule.onNodeWithTag("gallery").performScrollToIndex(index)
+                    val strip = composeRule.onNode(hasScrollToIndexAction() and hasAnyChild(isSelectable()))
+                    strip.performScrollToIndex(index)
+                    val thumbnails = strip.onChildren()
+                    (if (index == 0) thumbnails.onFirst() else thumbnails.onLast()).performClick()
                     composeRule.waitUntil(10_000) {
                         val nodes = composeRule.onAllNodesWithContentDescription(description)
                         if (nodes.fetchSemanticsNodes().isEmpty()) false else {

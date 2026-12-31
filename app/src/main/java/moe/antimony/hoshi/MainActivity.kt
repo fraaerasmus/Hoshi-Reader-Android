@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingSasayakiReaderBookId by mutableStateOf<String?>(null)
     private var pendingDictionaryLookupRequest by mutableStateOf<PendingDictionaryLookupRequest?>(null)
     private var dictionaryLookupRequestId = 0L
-    private var readerKeyEventHandler: ((KeyEvent) -> Boolean)? = null
+    private var hardwareKeyEventHandler: ((KeyEvent) -> Boolean)? = null
     private var readerGenericMotionHandler: ((MotionEvent) -> Boolean)? = null
     private val joystickDpad by lazy { ReaderJoystickDpad(Handler(Looper.getMainLooper())) { dispatchKeyEvent(it) } }
 
@@ -67,7 +67,11 @@ class MainActivity : AppCompatActivity() {
             pendingSasayakiReaderBookId = savedInstanceState.getString("pendingSasayakiReaderBookId")
             dictionaryLookupRequestId = savedInstanceState.getLong("dictionaryLookupRequestId")
             pendingDictionaryLookupRequest = savedInstanceState.getString("pendingDictionaryLookupQuery")?.let {
-                PendingDictionaryLookupRequest(query = it, requestId = dictionaryLookupRequestId)
+                PendingDictionaryLookupRequest(
+                    query = it,
+                    requestId = dictionaryLookupRequestId,
+                    profileId = savedInstanceState.getString("pendingDictionaryLookupProfile"),
+                )
             }
         }
         enableEdgeToEdge()
@@ -89,7 +93,7 @@ class MainActivity : AppCompatActivity() {
             val useDarkSystemBarIcons = loadedReaderSettings?.usesDarkSystemBarIcons(systemDark) ?: !systemDark
             CompositionLocalProvider(
                 LocalHoshiUiDependencies provides uiDependencies,
-                LocalReaderHardwareKeyHandler provides ::handleReaderHardwareKey,
+                LocalReaderHardwareKeyHandler provides ::handleHardwareKey,
             ) {
                 HoshiReaderTheme(
                     systemDarkTheme = systemDark,
@@ -112,12 +116,10 @@ class MainActivity : AppCompatActivity() {
                         readerSettingsLoadState = settingsState.loadState,
                         onRetryReaderSettings = settingsViewModel::retry,
                         onReaderSettingsChange = settingsViewModel::update,
-                        onReaderKeyEventHandlerChange = { handler ->
-                            readerKeyEventHandler = handler
-                            if (handler == null) joystickDpad.clear()
-                        },
+                        onHardwareKeyEventHandlerChange = { handler -> hardwareKeyEventHandler = handler },
                         onReaderGenericMotionHandlerChange = { handler ->
                             readerGenericMotionHandler = handler
+                            if (handler == null) joystickDpad.clear()
                         }
                     )
                     DownloadedUpdatePrompt()
@@ -133,18 +135,19 @@ class MainActivity : AppCompatActivity() {
         outState.putString("pendingSasayakiReaderBookId", pendingSasayakiReaderBookId)
         outState.putLong("dictionaryLookupRequestId", dictionaryLookupRequestId)
         outState.putString("pendingDictionaryLookupQuery", pendingDictionaryLookupRequest?.query)
+        outState.putString("pendingDictionaryLookupProfile", pendingDictionaryLookupRequest?.profileId)
     }
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (handleReaderHardwareKey(event)) {
+        if (handleHardwareKey(event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
-    private fun handleReaderHardwareKey(event: KeyEvent): Boolean =
-        readerKeyEventHandler?.invoke(event) == true
+    private fun handleHardwareKey(event: KeyEvent): Boolean =
+        hardwareKeyEventHandler?.invoke(event) == true
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         // Like dispatchKeyEvent, runs before the WebView so reader hover survives a split-screen
@@ -153,7 +156,7 @@ class MainActivity : AppCompatActivity() {
             return true
         }
         // A controller's D-pad is joystick motion; while the reader is open it becomes D-pad keys here.
-        if (readerKeyEventHandler != null && joystickDpad.onGenericMotionEvent(event)) {
+        if (readerGenericMotionHandler != null && joystickDpad.onGenericMotionEvent(event)) {
             return true
         }
         return super.dispatchGenericMotionEvent(event)

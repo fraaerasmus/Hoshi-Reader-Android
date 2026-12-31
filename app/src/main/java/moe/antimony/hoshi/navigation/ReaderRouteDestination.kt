@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.features.reader.ReaderLoadingPage
+import androidx.compose.runtime.movableContentOf
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.reader.ReaderWebView
 import kotlinx.coroutines.Dispatchers
@@ -67,16 +68,15 @@ import moe.antimony.hoshi.ui.resolve
 @Composable
 internal fun ReaderRouteDestination(
     bookId: String,
+    modifier: Modifier = Modifier,
     skipSyncOnOpen: Boolean = false,
     stateHolder: ReaderRouteStateHolder,
     readerSettings: ReaderSettings,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit,
     onReaderGenericMotionHandlerChange: (((MotionEvent) -> Boolean)?) -> Unit,
-    onBookmarkSaved: () -> Unit,
     onBookLoaded: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val appContainer = LocalHoshiUiDependencies.current
     val bookCoverWallpaperViewModel: BookCoverWallpaperViewModel = hiltViewModel()
@@ -271,7 +271,6 @@ internal fun ReaderRouteDestination(
                 state = readyState,
                 chapterIndex = plan.reSave.index,
                 progress = plan.reSave.progress,
-                onBookmarkSaved = onBookmarkSaved,
             )
             is ReaderSyncPlan.Apply -> {
                 pendingSyncJump = plan.jump
@@ -293,10 +292,14 @@ internal fun ReaderRouteDestination(
         )
     }
 
+    // Carry the same indicator and its delay from opening the EPUB into WebView restore.
+    val loadingPage = remember(bookId) {
+        movableContentOf<Color, Modifier> { background, layout -> ReaderLoadingPage(background, layout) }
+    }
     when (val state = routeState) {
-        ReaderRouteRenderState.Loading -> ReaderLoadingPage(
-            backgroundColor = Color(readerSettings.backgroundColor(systemDarkTheme)),
-            modifier = modifier.fillMaxSize(),
+        ReaderRouteRenderState.Loading -> loadingPage(
+            Color(readerSettings.backgroundColor(systemDarkTheme)),
+            modifier.fillMaxSize(),
         )
         is ReaderRouteRenderState.Error -> ReaderOpenFailurePage(
             error = state.cause,
@@ -335,6 +338,7 @@ internal fun ReaderRouteDestination(
             Box(modifier = modifier.fillMaxSize()) {
                 ReaderWebView(
                     bookId = bookId,
+                    loadingPage = loadingPage,
                     book = readyState.book,
                     bookEntry = readyState.entry,
                     bookRoot = readyState.bookRoot,
@@ -357,7 +361,6 @@ internal fun ReaderRouteDestination(
                                     chapterIndex = chapterIndex,
                                     progress = progress,
                                     statistics = statistics,
-                                    onBookmarkSaved = onBookmarkSaved,
                                 )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

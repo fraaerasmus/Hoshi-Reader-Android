@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntSize
@@ -29,6 +30,9 @@ internal class ReaderWebViewStateHolder(
         private set
 
     var showGoTo by mutableStateOf(false)
+        private set
+
+    var fullscreenImage by mutableStateOf<ReaderFullscreenImage?>(null)
         private set
 
     var selectedGoToTab by mutableStateOf(readerGoToDefaultTab())
@@ -76,10 +80,10 @@ internal class ReaderWebViewStateHolder(
     var isWebViewRestoring by mutableStateOf(true)
         private set
 
-    var webViewGeneration by mutableStateOf(0)
+    var webViewGeneration by mutableIntStateOf(0)
         private set
 
-    var webViewRestoreEpoch by mutableStateOf(0)
+    var webViewRestoreEpoch by mutableIntStateOf(0)
         private set
 
     val sasayakiLookupPause = ReaderLookupPauseState()
@@ -144,6 +148,15 @@ internal class ReaderWebViewStateHolder(
     fun openGoToFromMenu() {
         showReaderMenu = false
         showGoTo = true
+    }
+
+    fun showFullscreenImage(image: ReaderFullscreenImage) {
+        if (!showGoTo) enterFocusModeForReaderInteraction()
+        fullscreenImage = image
+    }
+
+    fun dismissFullscreenImage() {
+        fullscreenImage = null
     }
 
     fun dismissGoTo() {
@@ -392,6 +405,7 @@ internal data class ReaderContentReloadKey(
     val paragraphEInkMode: Boolean,
     val maxSentencesPerPage: Int,
     val splitDialogue: Boolean,
+    val centerText: Boolean,
     val horizontalPadding: Int,
     val verticalPadding: Int,
     val avoidPageBreak: Boolean,
@@ -416,6 +430,7 @@ internal fun ReaderSettings.readerContentReloadKey(): ReaderContentReloadKey =
         paragraphEInkMode = viewMode == ReaderViewMode.Paginated && paragraphMode && eInkMode,
         maxSentencesPerPage = maxSentencesPerPage.coerceIn(0, 10),
         splitDialogue = splitDialogue,
+        centerText = viewMode == ReaderViewMode.Paginated && paragraphMode && centerText,
         horizontalPadding = horizontalPadding,
         verticalPadding = verticalPadding,
         avoidPageBreak = avoidPageBreak,
