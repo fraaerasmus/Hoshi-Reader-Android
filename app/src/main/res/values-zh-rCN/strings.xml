@@ -1073,7 +1073,6 @@
     <string name="sasayaki_drag_playback_controls_to_scrub" comment="Sasayaki setting title, intentionally matching the scrub hint.">拖动快进/后退</string>
     <string name="sasayaki_drag_playback_controls_to_scrub_help">在底部播放控件上左右拖动可一次跳转多步；松手后音频才会移动。</string>
     <plurals name="sasayaki_scrub_sentences">
-        <item quantity="one">%1$s 句</item>
         <item quantity="other">%1$s 句</item>
     </plurals>
     <string name="sasayaki_scrub_seconds">%1$s 秒</string>

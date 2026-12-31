@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.tts
 
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
@@ -116,7 +117,7 @@ class TtsRepositoryTest {
         assertEquals(legacy, store.data.value[key])
         repository.save(TtsWord("rule", "一", "いち"))
         val saved = Json.parseToJsonElement(store.data.value[key]!!).jsonObject.getValue("settings").jsonObject
-        assertEquals(setOf("ja", "en", "zh", "ko"), saved.getValue("languages").jsonObject.keys)
+        assertEquals(ContentLanguageProfile.Supported.map { it.id }.toSet(), saved.getValue("languages").jsonObject.keys)
         assertTrue(saved.keys.intersect(setOf("engine", "rate", "pitch", "parameters", "routingBySource", "routingByLanguageAndSource")).isEmpty())
         val definition = saved.getValue("customSources").jsonArray.single().jsonObject
         assertFalse("rate" in definition || "format" in definition)

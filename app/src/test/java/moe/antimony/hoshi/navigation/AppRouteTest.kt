@@ -86,6 +86,8 @@ class AppRouteTest {
                 "Acknowledgements",
                 "Audio",
                 "Sasayaki",
+                "Gestures",
+                "KoreaderSync",
                 "Backup",
                 "BookCoverWallpaper",
                 "ExternalLookup",

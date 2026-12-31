@@ -43,7 +43,7 @@ class ReaderPageCountRepositoryTest {
     @Test fun cacheIdentitySurvivesNewLanguageObjectsAndFontLibrarySessions() = runBlocking {
         val language = ContentLanguageProfile.Japanese
         // Recreate the values as in a new app process, without sharing the singleton's identity.
-        val reopenedLanguage = ContentLanguageProfile::class.java.declaredConstructors.single().apply {
+        val reopenedLanguage = ContentLanguageProfile::class.java.declaredConstructors.single { !it.isSynthetic }.apply {
             isAccessible = true
         }.newInstance(language.id, language.displayNameRes, language.dictionaryLanguageId, language.htmlLang,
             language.composeLocaleTag, language.inputLocaleTag, language.webViewFontFamilyCss,

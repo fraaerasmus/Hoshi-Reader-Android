@@ -72,7 +72,12 @@ class SasayakiAudioAvailabilityStateTest {
         state.markRestoreFailed(IllegalStateException("Source error", OutOfMemoryError("Failed to allocate")))
 
         assertEquals(
-            UiText.Literal("Source error \u2014 OutOfMemoryError: Failed to allocate"),
+            UiText.Joined(
+                listOf(
+                    UiText.Resource(R.string.sasayaki_import_audiobook_failed),
+                    UiText.Literal("Source error\nFailed to allocate"),
+                ),
+            ),
             state.errorMessage,
         )
     }
@@ -83,6 +88,9 @@ class SasayakiAudioAvailabilityStateTest {
 
         state.markRestoreFailed(IllegalStateException("still visible"))
 
-        assertEquals(UiText.Literal("still visible"), state.errorMessage)
+        assertEquals(
+            UiText.Joined(listOf(UiText.Resource(R.string.sasayaki_import_audiobook_failed), UiText.Literal("still visible"))),
+            state.errorMessage,
+        )
     }
 }

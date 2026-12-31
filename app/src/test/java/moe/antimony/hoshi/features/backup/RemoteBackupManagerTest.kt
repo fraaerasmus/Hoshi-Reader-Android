@@ -175,7 +175,7 @@ class RemoteBackupManagerTest {
 
     private suspend fun BookRepository.createEntry(epubBytes: ByteArray = ByteArray(4096) { it.toByte() }): BookEntry {
         val root = createBookDirectory("book-${System.nanoTime()}")
-        val metadata = BookMetadata(id = root.name, title = "Title", cover = null, folder = root.name, lastAccess = 0.0)
+        val metadata = BookMetadata(id = root.name, title = "Title", cover = null, folder = root.name, lastAccess = 0.0, epub = "${root.name}.epub")
         saveMetadata(root, metadata)
         saveBookInfo(root, BookInfo(characterCount = 200, chapterInfo = emptyMap()))
         root.resolve("${root.name}.epub").writeBytes(epubBytes)

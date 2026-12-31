@@ -243,7 +243,7 @@ class KosyncManagerTest {
 
     private suspend fun BookRepository.createEntry(): BookEntry {
         val root = createBookDirectory("book")
-        val metadata = BookMetadata(id = "book-id", title = "Title", cover = null, folder = root.name, lastAccess = 0.0)
+        val metadata = BookMetadata(id = "book-id", title = "Title", cover = null, folder = root.name, lastAccess = 0.0, epub = "${root.name}.epub")
         saveMetadata(root, metadata)
         saveBookInfo(root, bookInfo)
         root.resolve("book.epub").writeBytes(ByteArray(4096) { it.toByte() })

@@ -88,7 +88,7 @@ class ProgressSyncCoordinatorTest {
             repository,
             FakeDriveSyncDataSource(),
             FakeKosyncApi(remote = null),
-            syncSettings = SyncSettings(enabled = true, autoSyncEnabled = false),
+            syncSettings = SyncSettings(enabled = true, provider = SyncProvider.Ttu, autoSyncEnabled = false),
             kosyncSettings = kosyncOn.copy(autoSyncEnabled = false),
         )
 
@@ -138,7 +138,7 @@ class ProgressSyncCoordinatorTest {
         repository: BookRepository,
         drive: FakeDriveSyncDataSource,
         api: FakeKosyncApi,
-        syncSettings: SyncSettings = SyncSettings(enabled = true, autoSyncEnabled = true),
+        syncSettings: SyncSettings = SyncSettings(enabled = true, provider = SyncProvider.Ttu, autoSyncEnabled = true),
         kosyncSettings: KosyncSettings = kosyncOn,
         alignAudio: suspend (BookEntry) -> Unit = {},
         recordStatus: suspend (SyncBackend, String?) -> Unit = { _, _ -> },
@@ -162,7 +162,7 @@ class ProgressSyncCoordinatorTest {
 
     private suspend fun BookRepository.createEntry(): BookEntry {
         val root = createBookDirectory("book-${System.nanoTime()}")
-        val metadata = BookMetadata(id = root.name, title = "Title", cover = null, folder = root.name, lastAccess = 0.0)
+        val metadata = BookMetadata(id = root.name, title = "Title", cover = null, folder = root.name, lastAccess = 0.0, epub = "${root.name}.epub")
         saveMetadata(root, metadata)
         saveBookInfo(
             root,
