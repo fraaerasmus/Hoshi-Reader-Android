@@ -234,7 +234,7 @@ class KosyncManager private constructor(
 
 private suspend fun loadBookForKosync(parser: EpubBookParser, repository: BookRepository, entry: BookEntry): EpubBook? =
     try {
-        parser.parse(entry.root, cachedBookInfo = repository.loadBookInfo(entry.root))
+        parser.parse(entry, cachedBookInfo = repository.loadBookInfo(entry.root))
     } catch (error: Exception) {
         null
     }

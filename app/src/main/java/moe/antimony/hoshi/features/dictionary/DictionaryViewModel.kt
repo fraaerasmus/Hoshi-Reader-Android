@@ -477,18 +477,12 @@ internal class DictionaryViewModel : ViewModel {
         }
     }
 
-    fun setDictionaryEnabled(
-        dictionary: DictionaryInfo,
-        enabled: Boolean,
-        afterSaved: suspend () -> Unit = {},
-    ) {
+    fun setDictionaryEnabled(dictionary: DictionaryInfo, enabled: Boolean) {
         val type = _uiState.value.selectedType
         scope.launch {
             withContext(ioDispatcher) {
                 repository.setDictionaryEnabled(type, dictionary.path.name, enabled)
             }
-            afterSaved()
-            reloadDictionaries(clearError = false)
         }
     }
 
