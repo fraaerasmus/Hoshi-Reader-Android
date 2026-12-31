@@ -141,7 +141,7 @@ class DictionaryLanguagesNativeTest {
     private fun lookup(session: Long, text: String): Array<LookupResult> = HoshiDicts.lookup(session, text, 32, 32)
 
     private fun withSession(language: String, terms: Array<String>, block: (Long) -> Unit) {
-        val session = HoshiDicts.createLookupObject(language)
+        val session = HoshiDicts.createLookupObject().also { HoshiDicts.setLookupLanguage(it, language) }
         try {
             HoshiDicts.rebuildQuery(session, terms, emptyArray(), emptyArray(), emptyArray())
             block(session)
