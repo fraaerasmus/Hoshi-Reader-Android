@@ -44,9 +44,10 @@ class DictionarySearchSessionReuseTest {
             val calls = mutableListOf<String>()
             val closed = mutableListOf<Long>()
             override fun importDictionary(zipPath: String, outputDir: String, lowRam: Boolean): NativeDictionaryImportResult = error("unused")
-            override fun createLookupObject(languageId: String): Long {
-                languages += languageId
-                return languages.size.toLong()
+            private var sessions = 0L
+            override fun createLookupObject(): Long = ++sessions
+            override fun setLookupLanguage(session: Long, language: String) {
+                languages += language
             }
             override fun destroyLookupObject(session: Long) { closed += session }
             override fun rebuildQuery(session: Long, termPaths: Array<String>, freqPaths: Array<String>, pitchPaths: Array<String>, kanjiPaths: Array<String>) {
